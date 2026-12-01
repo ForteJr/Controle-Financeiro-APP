@@ -1,6 +1,16 @@
 package com.meumotoristafinanceiro.app
 
 import android.os.Bundle
+import android.graphics.Paint
+import android.graphics.pdf.PdfDocument
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import java.security.MessageDigest
+import java.security.SecureRandom
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
@@ -73,14 +83,32 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         setContent {
+            val contexto = androidx.compose.ui.platform.LocalContext.current
+            val preferencias = remember {
+                contexto.getSharedPreferences("financeiro", 0)
+            }
+            var temaEscuro by remember {
+                mutableStateOf(preferencias.getBoolean("tema_escuro", false))
+            }
             MaterialTheme(
-                colorScheme = lightColorScheme(
+                colorScheme = if (temaEscuro) darkColorScheme(
+                    primary = Color(0xFF80B7F3),
+                    secondary = Color(0xFF65C995),
+                    background = Color(0xFF101820),
+                    surface = Color(0xFF1B2632)
+                ) else lightColorScheme(
                     primary = Azul,
                     secondary = Verde,
                     background = Fundo
                 )
             ) {
-                AplicativoFinanceiro()
+                AplicativoFinanceiro(
+                    temaEscuro = temaEscuro,
+                    onTemaChange = {
+                        temaEscuro = it
+                        preferencias.edit().putBoolean("tema_escuro", it).apply()
+                    }
+                )
             }
         }
     }
@@ -91,7 +119,10 @@ class MainActivity : ComponentActivity() {
     ExperimentalLayoutApi::class
 )
 @Composable
-fun AplicativoFinanceiro() {
+fun AplicativoFinanceiro(
+    temaEscuro: Boolean,
+    onTemaChange: (Boolean) -> Unit
+) {
 
     val contexto = androidx.compose.ui.platform.LocalContext.current
 
@@ -127,6 +158,15 @@ fun AplicativoFinanceiro() {
 
     var dialogo by remember { mutableStateOf(false) }
     var editarMeta by remember { mutableStateOf(false) }
+    var abrirConfiguracoes by remember { mutableStateOf(false) }
+    var metaMensal by remember { mutableStateOf(prefs.getFloat("meta_mensal", 6000f).toString()) }
+    var usuarioAcesso by remember { mutableStateOf(prefs.getString("usuario_acesso", "") ?: "") }
+    var senhaAcesso by remember { mutableStateOf("") }
+    var usuarioDigitado by remember { mutableStateOf("") }
+    var senhaDigitada by remember { mutableStateOf("") }
+    var autenticado by remember { mutableStateOf(prefs.getBoolean("acesso_configurado", false).not()) }
+    var erroAcesso by remember { mutableStateOf("") }
+    var cadastroInicial by remember { mutableStateOf(!prefs.getBoolean("acesso_configurado", false)) }
     var confirmarExclusao by remember { mutableStateOf(false) }
 
     var itemSelecionado by remember {
@@ -249,6 +289,13 @@ fun AplicativoFinanceiro() {
         .filter { it.tipo == "Ganho" }
         .sumOf { it.valor }
 
+    val mesAtual = SimpleDateFormat("yyyy-MM", Locale.getDefault()).format(Date())
+    val ganhosHoje = lancamentos.filter { it.tipo == "Ganho" && it.data == dataAtual() }.sumOf { it.valor }
+    val ganhosMes = lancamentos.filter { it.tipo == "Ganho" && it.data.startsWith(mesAtual) }.sumOf { it.valor }
+    val despesasMes = lancamentos.filter { it.tipo != "Ganho" && it.data.startsWith(mesAtual) }.sumOf { it.valor }
+    val lucroMes = ganhosMes - despesasMes
+    val metaMensalValor = metaMensal.replace(",", ".").toDoubleOrNull() ?: 6000.0
+
     val despesas = lancamentos
         .filter { it.tipo != "Ganho" }
         .sumOf { it.valor }
@@ -274,6 +321,11 @@ fun AplicativoFinanceiro() {
                             "CONTROLE FINANCEIRO",
                             style = MaterialTheme.typography.labelSmall
                         )
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { abrirConfiguracoes = true }) {
+                        Icon(Icons.Default.Settings, contentDescription = "Configurações", tint = Color.White)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -382,42 +434,29 @@ fun AplicativoFinanceiro() {
 
             item {
                 Card(shape = RoundedCornerShape(18.dp)) {
-                    Column(
-                        Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                Icons.Default.Flag,
-                                contentDescription = null,
-                                tint = AzulClaro
-                            )
-
-                            Spacer(Modifier.width(8.dp))
-
-                            Text(
-                                "Meta financeira diária",
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-
-                        Text("Meta: ${moeda.format(metaValor)}")
-
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Meta diária", fontWeight = FontWeight.Bold)
+                        Text("Hoje: ${moeda.format(ganhosHoje)} de ${moeda.format(metaValor)}")
                         LinearProgressIndicator(
-                            progress = {
-                                (ganhos / metaValor.coerceAtLeast(1.0))
-                                    .coerceIn(0.0, 1.0).toFloat()
-                            },
+                            progress = { (ganhosHoje / metaValor.coerceAtLeast(1.0)).coerceIn(0.0, 1.0).toFloat() },
                             modifier = Modifier.fillMaxWidth()
                         )
+                        TextButton(onClick = { editarMeta = true }) { Text("Editar meta diária") }
+                    }
+                }
+            }
 
-                        TextButton(
-                            onClick = { editarMeta = true }
-                        ) {
-                            Text("Editar meta")
-                        }
+            item {
+                Card(shape = RoundedCornerShape(18.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Meta mensal", fontWeight = FontWeight.Bold)
+                        Text("Este mês: ${moeda.format(ganhosMes)} de ${moeda.format(metaMensalValor)}")
+                        LinearProgressIndicator(
+                            progress = { (ganhosMes / metaMensalValor.coerceAtLeast(1.0)).coerceIn(0.0, 1.0).toFloat() },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text("Lucro do mês: ${moeda.format(lucroMes)}")
+                        TextButton(onClick = { abrirConfiguracoes = true }) { Text("Configurar metas") }
                     }
                 }
             }
@@ -574,6 +613,136 @@ fun AplicativoFinanceiro() {
                 )
             }
         }
+    }
+
+    // CONFIGURAÇÕES, AUTENTICAÇÃO E RELATÓRIO
+    val criarPdf = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                val documento = PdfDocument()
+                val paginaInfo = PdfDocument.PageInfo.Builder(595, 842, 1).create()
+                val pagina = documento.startPage(paginaInfo)
+                val canvas = pagina.canvas
+                val pincel = Paint().apply { textSize = 18f; isFakeBoldText = true }
+                canvas.drawText("DriverPro - Relatorio financeiro", 40f, 50f, pincel)
+                pincel.textSize = 11f
+                pincel.isFakeBoldText = false
+                canvas.drawText("Gerado em: ${formatarData(dataAtual())}", 40f, 78f, pincel)
+                canvas.drawText("Ganhos totais: ${moeda.format(ganhos)}", 40f, 110f, pincel)
+                canvas.drawText("Despesas totais: ${moeda.format(despesas)}", 40f, 132f, pincel)
+                canvas.drawText("Lucro total: ${moeda.format(lucro)}", 40f, 154f, pincel)
+                canvas.drawText("Ganhos no mes: ${moeda.format(ganhosMes)}", 40f, 176f, pincel)
+                canvas.drawText("Despesas no mes: ${moeda.format(despesasMes)}", 40f, 198f, pincel)
+                canvas.drawText("Quilometros registrados: ${"%.1f".format(quilometros)} km", 40f, 220f, pincel)
+                canvas.drawText("Lancamentos:", 40f, 258f, pincel.apply { isFakeBoldText = true })
+                pincel.isFakeBoldText = false
+                var y = 282f
+                lancamentos.sortedByDescending { it.data }.forEach { lanc ->
+                    if (y > 810f) return@forEach
+                    val linha = "${formatarData(lanc.data)} | ${lanc.tipo} | ${lanc.veiculo} | ${moeda.format(if (lanc.tipo == "Ganho") lanc.valor else -lanc.valor)}"
+                    canvas.drawText(linha.take(95), 40f, y, pincel)
+                    y += 18f
+                }
+                documento.finishPage(pagina)
+                contexto.contentResolver.openOutputStream(uri)?.use { documento.writeTo(it) }
+                documento.close()
+                android.widget.Toast.makeText(contexto, "Relatorio PDF salvo.", android.widget.Toast.LENGTH_LONG).show()
+            } catch (e: Exception) {
+                android.widget.Toast.makeText(contexto, "Erro ao gerar PDF: ${e.message}", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    if (abrirConfiguracoes) {
+        AlertDialog(
+            onDismissRequest = { abrirConfiguracoes = false },
+            title = { Text("Configurações do DriverPro") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Tema escuro", modifier = Modifier.weight(1f))
+                        Switch(checked = temaEscuro, onCheckedChange = onTemaChange)
+                    }
+                    HorizontalDivider()
+                    Text("Metas financeiras", fontWeight = FontWeight.Bold)
+                    OutlinedTextField(value = meta, onValueChange = { meta = it }, label = { Text("Meta diária (R$)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                    OutlinedTextField(value = metaMensal, onValueChange = { metaMensal = it }, label = { Text("Meta mensal (R$)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                    HorizontalDivider()
+                    Text("Acesso ao aplicativo", fontWeight = FontWeight.Bold)
+                    Text("Usuário cadastrado: ${if (usuarioAcesso.isBlank()) "Ainda não configurado" else usuarioAcesso}")
+                    Text("O acesso pode ser redefinido reinstalando o aplicativo; mantenha seus dados protegidos.")
+                    Button(onClick = { criarPdf.launch("DriverPro-relatorio-${dataAtual()}.pdf") }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.PictureAsPdf, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Gerar relatório em PDF")
+                    }
+                    Button(onClick = {
+                        val diaria = meta.replace(",", ".").toFloatOrNull()
+                        val mensal = metaMensal.replace(",", ".").toFloatOrNull()
+                        if (diaria != null && diaria > 0 && mensal != null && mensal > 0) {
+                            prefs.edit().putFloat("meta", diaria).putFloat("meta_mensal", mensal).apply()
+                            abrirConfiguracoes = false
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Salvar configurações") }
+                }
+            },
+            confirmButton = { TextButton(onClick = { abrirConfiguracoes = false }) { Text("Fechar") } }
+        )
+    }
+
+    if (!autenticado) {
+        AlertDialog(
+            onDismissRequest = { },
+            title = { Text(if (cadastroInicial) "Criar acesso ao DriverPro" else "Acesso ao DriverPro") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (cadastroInicial) {
+                        Text("Cadastre um usuário e uma senha para proteger seus dados.")
+                        OutlinedTextField(value = usuarioDigitado, onValueChange = { usuarioDigitado = it }, label = { Text("Criar usuário") }, singleLine = true)
+                        OutlinedTextField(value = senhaDigitada, onValueChange = { senhaDigitada = it }, label = { Text("Criar senha (mínimo 6 caracteres)") }, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), singleLine = true)
+                    } else {
+                        OutlinedTextField(value = usuarioDigitado, onValueChange = { usuarioDigitado = it }, label = { Text("Usuário") }, singleLine = true)
+                        OutlinedTextField(value = senhaDigitada, onValueChange = { senhaDigitada = it }, label = { Text("Senha") }, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), singleLine = true)
+                    }
+                    if (erroAcesso.isNotBlank()) Text(erroAcesso, color = Vermelho)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (cadastroInicial) {
+                        if (usuarioDigitado.isBlank() || senhaDigitada.length < 6) {
+                            erroAcesso = "Informe um usuário e uma senha com pelo menos 6 caracteres."
+                        } else {
+                            val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+                            val hash = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                                .generateSecret(PBEKeySpec(senhaDigitada.toCharArray(), salt, 120000, 256)).encoded
+                            prefs.edit().putString("usuario_acesso", usuarioDigitado.trim())
+                                .putString("senha_salt", android.util.Base64.encodeToString(salt, android.util.Base64.NO_WRAP))
+                                .putString("senha_hash", android.util.Base64.encodeToString(hash, android.util.Base64.NO_WRAP))
+                                .putBoolean("acesso_configurado", true).apply()
+                            usuarioAcesso = usuarioDigitado.trim()
+                            cadastroInicial = false
+                            autenticado = true
+                            senhaDigitada = ""
+                        }
+                    } else {
+                        val saltString = prefs.getString("senha_salt", null)
+                        val hashString = prefs.getString("senha_hash", null)
+                        val salt = saltString?.let { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }
+                        val esperado = hashString?.let { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }
+                        val calculado = if (salt != null) SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                            .generateSecret(PBEKeySpec(senhaDigitada.toCharArray(), salt, 120000, 256)).encoded else byteArrayOf()
+                        if (usuarioDigitado == usuarioAcesso && esperado != null && MessageDigest.isEqual(esperado, calculado)) {
+                            autenticado = true
+                            senhaDigitada = ""
+                            erroAcesso = ""
+                        } else erroAcesso = "Usuário ou senha incorretos."
+                    }
+                }) { Text(if (cadastroInicial) "Cadastrar e entrar" else "Entrar") }
+            }
+        )
     }
 
     // TELA DE LANÇAMENTO
