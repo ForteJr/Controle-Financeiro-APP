@@ -168,6 +168,9 @@ fun AplicativoFinanceiro(
     var emailDigitado by remember { mutableStateOf("") }
     var cadastroFirebase by remember { mutableStateOf(false) }
     var usarAcessoAntigo by remember { mutableStateOf(false) }
+    var dialogoSenhaLocal by remember { mutableStateOf(false) }
+    var senhaLocalConfiguracao by remember { mutableStateOf("") }
+    var confirmarSenhaLocal by remember { mutableStateOf("") }
     var carregandoAuth by remember { mutableStateOf(false) }
     val firebaseAuth = remember { FirebaseAuth.getInstance() }
     var usuarioDigitado by remember { mutableStateOf("") }
@@ -706,6 +709,19 @@ fun AplicativoFinanceiro(
                     OutlinedTextField(value = metaMensal, onValueChange = { metaMensal = it }, label = { Text("Meta mensal (R$)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
                     HorizontalDivider()
                     Text("Acesso ao aplicativo", fontWeight = FontWeight.Bold)
+                    OutlinedButton(
+                        onClick = {
+                            senhaLocalConfiguracao = ""
+                            confirmarSenhaLocal = ""
+                            dialogoSenhaLocal = true
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Key, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (prefs.contains("senha_local_hash")) "Alterar senha local" else "Cadastrar senha local")
+                    }
+                    Text("A senha local permite entrar neste aparelho mesmo sem internet.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                     Text("Conta conectada", fontWeight = FontWeight.Bold)
                     Text(firebaseAuth.currentUser?.email ?: if (usuarioAcesso.isBlank()) "Conta local" else usuarioAcesso)
                     HorizontalDivider()
@@ -770,6 +786,39 @@ fun AplicativoFinanceiro(
         )
     }
 
+
+    if (dialogoSenhaLocal) {
+        AlertDialog(
+            onDismissRequest = { dialogoSenhaLocal = false },
+            title = { Text("Senha local do aparelho") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Crie uma senha com pelo menos 6 caracteres. Ela será armazenada neste aparelho.")
+                    OutlinedTextField(value = senhaLocalConfiguracao, onValueChange = { senhaLocalConfiguracao = it }, label = { Text("Nova senha local") }, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), singleLine = true)
+                    OutlinedTextField(value = confirmarSenhaLocal, onValueChange = { confirmarSenhaLocal = it }, label = { Text("Confirme a senha local") }, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), singleLine = true)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (senhaLocalConfiguracao.length < 6) {
+                        erroAcesso = "A senha local deve ter pelo menos 6 caracteres."
+                    } else if (senhaLocalConfiguracao != confirmarSenhaLocal) {
+                        erroAcesso = "As senhas não conferem."
+                    } else {
+                        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+                        val hash = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1").generateSecret(PBEKeySpec(senhaLocalConfiguracao.toCharArray(), salt, 120000, 256)).encoded
+                        prefs.edit().putString("senha_local_salt", android.util.Base64.encodeToString(salt, android.util.Base64.NO_WRAP)).putString("senha_local_hash", android.util.Base64.encodeToString(hash, android.util.Base64.NO_WRAP)).apply()
+                        senhaLocalConfiguracao = ""
+                        confirmarSenhaLocal = ""
+                        erroAcesso = ""
+                        dialogoSenhaLocal = false
+                        android.widget.Toast.makeText(contexto, "Senha local cadastrada neste aparelho.", android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }) { Text("Salvar senha") }
+            },
+            dismissButton = { TextButton(onClick = { dialogoSenhaLocal = false }) { Text("Cancelar") } }
+        )
+    }
 
     // TELA DE BLOQUEIO EM TELA CHEIA
     if (bloqueado && autenticado) {
@@ -865,9 +914,9 @@ fun AplicativoFinanceiro(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (usarAcessoAntigo) {
-                        Text("Entre com o usuário e a senha que você já utilizava neste aparelho.")
-                        OutlinedTextField(value = usuarioDigitado, onValueChange = { usuarioDigitado = it }, label = { Text("Usuário antigo") }, singleLine = true)
-                        OutlinedTextField(value = senhaDigitada, onValueChange = { senhaDigitada = it }, label = { Text("Senha antiga") }, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), singleLine = true)
+                        Text("Entre com sua senha local cadastrada neste aparelho. Não é necessário estar conectado à internet.")
+                        OutlinedTextField(value = senhaDigitada, onValueChange = { senhaDigitada = it }, label = { Text("Senha local") }, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), singleLine = true)
+                        TextButton(onClick = { usarAcessoAntigo = false; senhaDigitada = ""; erroAcesso = "" }) { Text("Entrar com e-mail e senha") }
                     } else {
                         Text(if (cadastroFirebase) "Crie sua conta com um e-mail válido. Você poderá recuperar a senha por e-mail." else "Entre com seu e-mail e senha.")
                         OutlinedTextField(
@@ -908,9 +957,13 @@ fun AplicativoFinanceiro(
                                 Text("Esqueci minha senha")
                             }
                         }
-                        if (prefs.getBoolean("acesso_configurado", false)) {
-                            TextButton(onClick = { usarAcessoAntigo = true; erroAcesso = "" }) {
-                                Text("Entrar com meu acesso antigo deste aparelho")
+                        if (prefs.contains("senha_local_hash")) {
+                            TextButton(onClick = { usarAcessoAntigo = true; senhaDigitada = ""; erroAcesso = "" }) {
+                                Text("Entrar com senha local deste aparelho")
+                            }
+                        } else {
+                            TextButton(onClick = { abrirConfiguracoes = true; erroAcesso = "" }) {
+                                Text("Configurar senha local nas configurações")
                             }
                         }
                     }
@@ -927,18 +980,18 @@ fun AplicativoFinanceiro(
                     enabled = !carregandoAuth,
                     onClick = {
                         if (usarAcessoAntigo) {
-                            val saltString = prefs.getString("senha_salt", null)
-                            val hashString = prefs.getString("senha_hash", null)
+                            val saltString = prefs.getString("senha_local_salt", null)
+                            val hashString = prefs.getString("senha_local_hash", null)
                             val salt = saltString?.let { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }
                             val esperado = hashString?.let { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }
-                            val calculado = if (salt != null) SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1")
+                            val calculado = if (salt != null && senhaDigitada.isNotBlank()) SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1")
                                 .generateSecret(PBEKeySpec(senhaDigitada.toCharArray(), salt, 120000, 256)).encoded else byteArrayOf()
-                            if (usuarioDigitado == usuarioAcesso && esperado != null && MessageDigest.isEqual(esperado, calculado)) {
+                            if (esperado != null && MessageDigest.isEqual(esperado, calculado)) {
                                 autenticado = true
                                 senhaDigitada = ""
                                 erroAcesso = ""
                             } else {
-                                erroAcesso = "Usuário ou senha antigos incorretos."
+                                erroAcesso = "Senha local incorreta."
                             }
                         } else if (!android.util.Patterns.EMAIL_ADDRESS.matcher(emailDigitado).matches()) {
                             erroAcesso = "Informe um endereço de e-mail válido."
