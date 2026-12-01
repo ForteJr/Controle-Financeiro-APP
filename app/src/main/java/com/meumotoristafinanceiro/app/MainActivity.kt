@@ -728,7 +728,7 @@ fun AplicativoFinanceiro(
                             erroAcesso = "Informe um usuário e uma senha com pelo menos 6 caracteres."
                         } else {
                             val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
-                            val hash = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                            val hash = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1")
                                 .generateSecret(PBEKeySpec(senhaDigitada.toCharArray(), salt, 120000, 256)).encoded
                             prefs.edit().putString("usuario_acesso", usuarioDigitado.trim())
                                 .putString("senha_salt", android.util.Base64.encodeToString(salt, android.util.Base64.NO_WRAP))
@@ -744,7 +744,7 @@ fun AplicativoFinanceiro(
                         val hashString = prefs.getString("senha_hash", null)
                         val salt = saltString?.let { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }
                         val esperado = hashString?.let { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }
-                        val calculado = if (salt != null) SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                        val calculado = if (salt != null) SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1")
                             .generateSecret(PBEKeySpec(senhaDigitada.toCharArray(), salt, 120000, 256)).encoded else byteArrayOf()
                         if (usuarioDigitado == usuarioAcesso && esperado != null && MessageDigest.isEqual(esperado, calculado)) {
                             autenticado = true
