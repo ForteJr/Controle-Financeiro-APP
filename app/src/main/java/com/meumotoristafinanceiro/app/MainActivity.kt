@@ -164,7 +164,7 @@ fun AplicativoFinanceiro(
     var senhaAcesso by remember { mutableStateOf("") }
     var usuarioDigitado by remember { mutableStateOf("") }
     var senhaDigitada by remember { mutableStateOf("") }
-    var autenticado by remember { mutableStateOf(prefs.getBoolean("acesso_configurado", false).not()) }
+    var autenticado by remember { mutableStateOf(false) }
     var erroAcesso by remember { mutableStateOf("") }
     var cadastroInicial by remember { mutableStateOf(!prefs.getBoolean("acesso_configurado", false)) }
     var confirmarExclusao by remember { mutableStateOf(false) }
