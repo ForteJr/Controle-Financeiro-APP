@@ -1,10 +1,8 @@
-
 package com.meumotoristafinanceiro.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -25,23 +23,35 @@ import androidx.compose.ui.unit.dp
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.NumberFormat
-import java.util.Locale
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Locale
 
 private val Azul = Color(0xFF123B70)
 private val AzulClaro = Color(0xFF2878CF)
 private val Verde = Color(0xFF16834A)
 private val Vermelho = Color(0xFFCB4040)
 private val Fundo = Color(0xFFF3F6FA)
-private val moeda = NumberFormat.getCurrencyInstance(Locale("pt", "BR"))
+
+private val moeda =
+    NumberFormat.getCurrencyInstance(Locale("pt", "BR"))
+
+// Data atual no formato interno yyyy-MM-dd
+private fun dataAtual(): String {
+    return SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+        .format(Date())
+}
+
+// Formata a data para exibição dd/MM/yyyy
 private fun formatarData(data: String): String {
     return try {
-        SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
-            .format(
-                SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-                    .parse(data)!!
-            )
+        val formatoEntrada =
+            SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+
+        val formatoSaida =
+            SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+
+        formatoSaida.format(formatoEntrada.parse(data)!!)
     } catch (e: Exception) {
         data
     }
@@ -61,6 +71,7 @@ data class Lancamento(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         setContent {
             MaterialTheme(
                 colorScheme = lightColorScheme(
@@ -87,6 +98,7 @@ fun AplicativoFinanceiro() {
 
     val lancamentos = remember {
         mutableStateListOf<Lancamento>().apply {
+
             val dados = JSONArray(
                 prefs.getString("dados", "[]") ?: "[]"
             )
@@ -96,14 +108,14 @@ fun AplicativoFinanceiro() {
 
                 add(
                     Lancamento(
-                        item.optLong("id", i.toLong() + 1),
-                        item.optString("data", dataAtual()),
-                        item.optString("tipo"),
-                        item.optString("veiculo"),
-                        item.optString("plataforma"),
-                        item.optDouble("valor"),
-                        item.optDouble("km"),
-                        item.optString("observacao")
+                        id = item.optLong("id", i.toLong() + 1),
+                        data = item.optString("data", dataAtual()),
+                        tipo = item.optString("tipo"),
+                        veiculo = item.optString("veiculo"),
+                        plataforma = item.optString("plataforma"),
+                        valor = item.optDouble("valor"),
+                        km = item.optDouble("km"),
+                        observacao = item.optString("observacao")
                     )
                 )
             }
@@ -179,6 +191,7 @@ fun AplicativoFinanceiro() {
         val numero = valor.replace(",", ".").toDoubleOrNull()
 
         if (numero != null && numero > 0) {
+
             val novo = Lancamento(
                 id = itemSelecionado?.id ?: System.currentTimeMillis(),
                 data = itemSelecionado?.data ?: dataAtual(),
@@ -250,7 +263,10 @@ fun AplicativoFinanceiro() {
                 containerColor = Verde,
                 contentColor = Color.White
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Adicionar")
+                Icon(
+                    Icons.Default.Add,
+                    contentDescription = "Adicionar"
+                )
             }
         }
 
@@ -299,7 +315,9 @@ fun AplicativoFinanceiro() {
             }
 
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     Resumo(
                         "Ganhos",
                         moeda.format(ganhos),
@@ -317,7 +335,9 @@ fun AplicativoFinanceiro() {
             }
 
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     Resumo(
                         "Quilômetros",
                         "%.1f km".format(quilometros),
@@ -404,7 +424,9 @@ fun AplicativoFinanceiro() {
                 item {
                     Card {
                         Column(
-                            Modifier.fillMaxWidth().padding(25.dp),
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(25.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Icon(
@@ -413,7 +435,9 @@ fun AplicativoFinanceiro() {
                                 tint = AzulClaro,
                                 modifier = Modifier.size(40.dp)
                             )
+
                             Text("Nenhum lançamento cadastrado")
+
                             Text(
                                 "Toque em + para começar",
                                 color = Color.Gray
@@ -432,11 +456,14 @@ fun AplicativoFinanceiro() {
                         shape = RoundedCornerShape(17.dp)
                     ) {
                         Row(
-                            Modifier.fillMaxWidth().padding(13.dp),
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(13.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
 
                             Column(Modifier.weight(1f)) {
+
                                 Text(
                                     item.tipo,
                                     fontWeight = FontWeight.Bold
@@ -513,7 +540,7 @@ fun AplicativoFinanceiro() {
 
             item {
                 Text(
-                    "Meu Motorista Financeiro • Versão 1.2",
+                    "Meu Motorista Financeiro • Versão 1.3",
                     color = Color.Gray,
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.padding(vertical = 12.dp)
@@ -626,10 +653,12 @@ fun AplicativoFinanceiro() {
             },
 
             dismissButton = {
-                TextButton(onClick = {
-                    dialogo = false
-                    itemSelecionado = null
-                }) {
+                TextButton(
+                    onClick = {
+                        dialogo = false
+                        itemSelecionado = null
+                    }
+                ) {
                     Text("Cancelar")
                 }
             }
@@ -641,10 +670,15 @@ fun AplicativoFinanceiro() {
             onDismissRequest = {
                 confirmarExclusao = false
             },
-            title = { Text("Excluir lançamento?") },
+
+            title = {
+                Text("Excluir lançamento?")
+            },
+
             text = {
                 Text("Esta ação removerá o registro selecionado.")
             },
+
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -654,6 +688,7 @@ fun AplicativoFinanceiro() {
                             }
                             salvarDados()
                         }
+
                         itemSelecionado = null
                         confirmarExclusao = false
                     }
@@ -661,6 +696,7 @@ fun AplicativoFinanceiro() {
                     Text("Excluir", color = Vermelho)
                 }
             },
+
             dismissButton = {
                 TextButton(
                     onClick = {
@@ -676,8 +712,14 @@ fun AplicativoFinanceiro() {
 
     if (editarMeta) {
         AlertDialog(
-            onDismissRequest = { editarMeta = false },
-            title = { Text("Editar meta diária") },
+            onDismissRequest = {
+                editarMeta = false
+            },
+
+            title = {
+                Text("Editar meta diária")
+            },
+
             text = {
                 OutlinedTextField(
                     value = meta,
@@ -688,14 +730,18 @@ fun AplicativoFinanceiro() {
                     )
                 )
             },
+
             confirmButton = {
                 TextButton(
                     onClick = {
-                        val novaMeta = meta.replace(",", ".").toFloatOrNull()
+                        val novaMeta =
+                            meta.replace(",", ".").toFloatOrNull()
+
                         if (novaMeta != null && novaMeta > 0) {
                             prefs.edit()
                                 .putFloat("meta", novaMeta)
                                 .apply()
+
                             editarMeta = false
                         }
                     }
@@ -703,8 +749,13 @@ fun AplicativoFinanceiro() {
                     Text("Salvar")
                 }
             },
+
             dismissButton = {
-                TextButton(onClick = { editarMeta = false }) {
+                TextButton(
+                    onClick = {
+                        editarMeta = false
+                    }
+                ) {
                     Text("Cancelar")
                 }
             }
@@ -724,7 +775,9 @@ fun Resumo(
         shape = RoundedCornerShape(17.dp)
     ) {
         Column(
-            Modifier.fillMaxWidth().padding(15.dp)
+            Modifier
+                .fillMaxWidth()
+                .padding(15.dp)
         ) {
             Text(
                 titulo,
