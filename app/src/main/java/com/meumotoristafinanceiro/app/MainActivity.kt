@@ -6,10 +6,10 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -20,6 +20,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.NumberFormat
@@ -36,18 +38,15 @@ private val Fundo = Color(0xFFF3F6FA)
 private val moeda =
     NumberFormat.getCurrencyInstance(Locale("pt", "BR"))
 
-// Data atual no formato interno yyyy-MM-dd
 private fun dataAtual(): String {
     return SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
         .format(Date())
 }
 
-// Formata a data para exibição dd/MM/yyyy
 private fun formatarData(data: String): String {
     return try {
         val formatoEntrada =
             SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-
         val formatoSaida =
             SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
 
@@ -86,7 +85,10 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(
+    ExperimentalMaterial3Api::class,
+    ExperimentalLayoutApi::class
+)
 @Composable
 fun AplicativoFinanceiro() {
 
@@ -98,7 +100,6 @@ fun AplicativoFinanceiro() {
 
     val lancamentos = remember {
         mutableStateListOf<Lancamento>().apply {
-
             val dados = JSONArray(
                 prefs.getString("dados", "[]") ?: "[]"
             )
@@ -191,7 +192,6 @@ fun AplicativoFinanceiro() {
         val numero = valor.replace(",", ".").toDoubleOrNull()
 
         if (numero != null && numero > 0) {
-
             val novo = Lancamento(
                 id = itemSelecionado?.id ?: System.currentTimeMillis(),
                 data = itemSelecionado?.data ?: dataAtual(),
@@ -289,9 +289,7 @@ fun AplicativoFinanceiro() {
                         containerColor = Azul
                     )
                 ) {
-                    Column(
-                        Modifier.padding(22.dp)
-                    ) {
+                    Column(Modifier.padding(22.dp)) {
                         Text(
                             "SEU LUCRO REGISTRADO",
                             color = Color.White.copy(alpha = .8f)
@@ -357,9 +355,7 @@ fun AplicativoFinanceiro() {
             }
 
             item {
-                Card(
-                    shape = RoundedCornerShape(18.dp)
-                ) {
+                Card(shape = RoundedCornerShape(18.dp)) {
                     Column(
                         Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -446,24 +442,19 @@ fun AplicativoFinanceiro() {
                     }
                 }
             } else {
-
                 items(
                     lancamentos.reversed(),
                     key = { it.id }
                 ) { item ->
 
-                    Card(
-                        shape = RoundedCornerShape(17.dp)
-                    ) {
+                    Card(shape = RoundedCornerShape(17.dp)) {
                         Row(
                             Modifier
                                 .fillMaxWidth()
                                 .padding(13.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-
                             Column(Modifier.weight(1f)) {
-
                                 Text(
                                     item.tipo,
                                     fontWeight = FontWeight.Bold
@@ -476,7 +467,9 @@ fun AplicativoFinanceiro() {
                                 )
 
                                 Text(
-                                    "${item.veiculo} • ${item.plataforma}",
+                                    if (item.plataforma.isNotBlank())
+                                        "${item.veiculo} • ${item.plataforma}"
+                                    else item.veiculo,
                                     color = Color.Gray,
                                     style = MaterialTheme.typography.bodySmall
                                 )
@@ -510,9 +503,7 @@ fun AplicativoFinanceiro() {
                             }
 
                             IconButton(
-                                onClick = {
-                                    editarLancamento(item)
-                                }
+                                onClick = { editarLancamento(item) }
                             ) {
                                 Icon(
                                     Icons.Default.Edit,
@@ -549,122 +540,332 @@ fun AplicativoFinanceiro() {
         }
     }
 
+    // NOVA TELA PROFISSIONAL DE LANÇAMENTO
     if (dialogo) {
-        AlertDialog(
+        Dialog(
             onDismissRequest = {
                 dialogo = false
                 itemSelecionado = null
             },
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false
+            )
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = Fundo
+            ) {
+                Column(Modifier.fillMaxSize()) {
 
-            title = {
-                Text(
-                    if (itemSelecionado == null)
-                        "Novo lançamento"
-                    else "Editar lançamento"
-                )
-            },
+                    // Cabeçalho
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(68.dp)
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = {
+                                dialogo = false
+                                itemSelecionado = null
+                            }
+                        ) {
+                            Icon(
+                                Icons.Default.ArrowBack,
+                                contentDescription = "Voltar",
+                                tint = Azul
+                            )
+                        }
 
-            text = {
-                Column(
-                    Modifier
-                        .heightIn(max = 450.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
+                        Column {
+                            Text(
+                                if (itemSelecionado == null)
+                                    "Novo lançamento"
+                                else "Editar lançamento",
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = Azul
+                            )
 
-                    Text("Tipo")
-
-                    listOf(
-                        "Ganho",
-                        "Combustível",
-                        "Manutenção",
-                        "Outra despesa"
-                    ).forEach {
-                        FilterChip(
-                            selected = tipo == it,
-                            onClick = { tipo = it },
-                            label = { Text(it) }
-                        )
-                    }
-
-                    Text("Veículo")
-
-                    Row {
-                        listOf("Carro", "Moto").forEach {
-                            FilterChip(
-                                selected = veiculo == it,
-                                onClick = { veiculo = it },
-                                label = { Text(it) }
+                            Text(
+                                "Gerencie seus ganhos e despesas",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.Gray
                             )
                         }
                     }
 
-                    if (tipo == "Ganho") {
-                        Text("Plataforma")
+                    HorizontalDivider(color = Color.LightGray)
 
-                        listOf(
-                            "Uber",
-                            "99",
-                            "InDrive",
-                            "Particular",
-                            "Outra"
-                        ).forEach {
-                            FilterChip(
-                                selected = plataforma == it,
-                                onClick = { plataforma = it },
-                                label = { Text(it) }
+                    // Formulário
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(17.dp)
+                    ) {
+
+                        // Tipo
+                        Card(
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = Color.White
                             )
+                        ) {
+                            Column(
+                                Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    "Tipo de lançamento",
+                                    fontWeight = FontWeight.Bold,
+                                    color = Azul
+                                )
+
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    listOf(
+                                        "Ganho",
+                                        "Combustível",
+                                        "Manutenção",
+                                        "Outra despesa"
+                                    ).forEach { opcao ->
+                                        FilterChip(
+                                            selected = tipo == opcao,
+                                            onClick = { tipo = opcao },
+                                            label = { Text(opcao) },
+                                            leadingIcon = {
+                                                if (tipo == opcao) {
+                                                    Icon(
+                                                        Icons.Default.Check,
+                                                        contentDescription = null
+                                                    )
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Valor
+                        Card(
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = Color.White
+                            )
+                        ) {
+                            Column(
+                                Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    "Valor do lançamento",
+                                    fontWeight = FontWeight.Bold,
+                                    color = Azul
+                                )
+
+                                OutlinedTextField(
+                                    value = valor,
+                                    onValueChange = { valor = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Text("Valor em R$") },
+                                    placeholder = { Text("0,00") },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Default.AttachMoney,
+                                            contentDescription = null
+                                        )
+                                    },
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.Decimal
+                                    ),
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                            }
+                        }
+
+                        // Veículos: Carro, Moto e Bike
+                        Card(
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = Color.White
+                            )
+                        ) {
+                            Column(
+                                Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    "Veículo utilizado",
+                                    fontWeight = FontWeight.Bold,
+                                    color = Azul
+                                )
+
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    listOf("Carro", "Moto", "Bike").forEach { opcao ->
+                                        FilterChip(
+                                            selected = veiculo == opcao,
+                                            onClick = { veiculo = opcao },
+                                            label = { Text(opcao) },
+                                            leadingIcon = {
+                                                if (veiculo == opcao) {
+                                                    Icon(
+                                                        Icons.Default.Check,
+                                                        contentDescription = null
+                                                    )
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Plataforma
+                        if (tipo == "Ganho") {
+                            Card(
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = Color.White
+                                )
+                            ) {
+                                Column(
+                                    Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        "Plataforma ou origem",
+                                        fontWeight = FontWeight.Bold,
+                                        color = Azul
+                                    )
+
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        listOf(
+                                            "Uber",
+                                            "99",
+                                            "InDrive",
+                                            "Particular",
+                                            "Outra"
+                                        ).forEach { opcao ->
+                                            FilterChip(
+                                                selected = plataforma == opcao,
+                                                onClick = { plataforma = opcao },
+                                                label = { Text(opcao) }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Informações adicionais
+                        Card(
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = Color.White
+                            )
+                        ) {
+                            Column(
+                                Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Text(
+                                    "Informações adicionais",
+                                    fontWeight = FontWeight.Bold,
+                                    color = Azul
+                                )
+
+                                OutlinedTextField(
+                                    value = km,
+                                    onValueChange = { km = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Text("Quilômetros percorridos") },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Default.Speed,
+                                            contentDescription = null
+                                        )
+                                    },
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.Decimal
+                                    ),
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+
+                                OutlinedTextField(
+                                    value = observacao,
+                                    onValueChange = { observacao = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Text("Observações") },
+                                    placeholder = {
+                                        Text("Adicione detalhes, se necessário")
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Default.Notes,
+                                            contentDescription = null
+                                        )
+                                    },
+                                    minLines = 2,
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                            }
                         }
                     }
 
-                    OutlinedTextField(
-                        value = valor,
-                        onValueChange = { valor = it },
-                        label = { Text("Valor em R$") },
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Decimal
-                        ),
-                        singleLine = true
-                    )
+                    // Botão fixo inferior
+                    Surface(
+                        shadowElevation = 8.dp,
+                        color = Color.White
+                    ) {
+                        Button(
+                            onClick = { salvarLancamento() },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    horizontal = 18.dp,
+                                    vertical = 14.dp
+                                )
+                                .height(54.dp),
+                            shape = RoundedCornerShape(15.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Verde
+                            )
+                        ) {
+                            Icon(
+                                Icons.Default.Save,
+                                contentDescription = null
+                            )
 
-                    OutlinedTextField(
-                        value = km,
-                        onValueChange = { km = it },
-                        label = { Text("Quilômetros") },
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Decimal
-                        ),
-                        singleLine = true
-                    )
+                            Spacer(Modifier.width(8.dp))
 
-                    OutlinedTextField(
-                        value = observacao,
-                        onValueChange = { observacao = it },
-                        label = { Text("Observação") },
-                        singleLine = true
-                    )
-                }
-            },
-
-            confirmButton = {
-                TextButton(onClick = { salvarLancamento() }) {
-                    Text("Salvar alterações")
-                }
-            },
-
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        dialogo = false
-                        itemSelecionado = null
+                            Text(
+                                if (itemSelecionado == null)
+                                    "SALVAR LANÇAMENTO"
+                                else "SALVAR ALTERAÇÕES",
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
-                ) {
-                    Text("Cancelar")
                 }
             }
-        )
+        }
     }
 
+    // Confirmação de exclusão
     if (confirmarExclusao) {
         AlertDialog(
             onDismissRequest = {
@@ -710,6 +911,7 @@ fun AplicativoFinanceiro() {
         )
     }
 
+    // Edição da meta
     if (editarMeta) {
         AlertDialog(
             onDismissRequest = {
