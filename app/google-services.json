@@ -1,0 +1,28 @@
+{
+  "project_info": {
+    "project_number": "134222123117",
+    "project_id": "driverpro-f6092",
+    "storage_bucket": "driverpro-f6092.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:134222123117:android:48238c85489df9c8992f64",
+        "android_client_info": {
+          "package_name": "com.meumotoristafinanceiro.app"
+        }
+      },
+      "api_key": [
+        {
+          "current_key": "AIzaSyCd3GVvINHtxV1KICdTwL3j7-z15YdfDds"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
