@@ -241,7 +241,7 @@ fun AplicativoFinanceiro() {
                 title = {
                     Column {
                         Text(
-                            "Meu Motorista",
+                            "DriverPro",
                             fontWeight = FontWeight.Bold
                         )
                         Text(
@@ -540,7 +540,7 @@ fun AplicativoFinanceiro() {
 
             item {
                 Text(
-                    "Meu Motorista Financeiro • Versão 1.3",
+                    "DriverPro • Versão 1.3",
                     color = Color.Gray,
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.padding(vertical = 12.dp)
