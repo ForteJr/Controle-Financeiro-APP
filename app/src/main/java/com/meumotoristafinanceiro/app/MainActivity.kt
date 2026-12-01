@@ -35,9 +35,16 @@ private val Verde = Color(0xFF16834A)
 private val Vermelho = Color(0xFFCB4040)
 private val Fundo = Color(0xFFF3F6FA)
 private val moeda = NumberFormat.getCurrencyInstance(Locale("pt", "BR"))
-private fun dataAtual(): String {
-    return SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-        .format(Date())
+private fun formatarData(data: String): String {
+    return try {
+        SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+            .format(
+                SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+                    .parse(data)!!
+            )
+    } catch (e: Exception) {
+        data
+    }
 }
 
 data class Lancamento(
@@ -131,6 +138,7 @@ fun AplicativoFinanceiro() {
             dados.put(
                 JSONObject()
                     .put("id", it.id)
+                    .put("data", it.data)
                     .put("tipo", it.tipo)
                     .put("veiculo", it.veiculo)
                     .put("plataforma", it.plataforma)
@@ -173,6 +181,7 @@ fun AplicativoFinanceiro() {
         if (numero != null && numero > 0) {
             val novo = Lancamento(
                 id = itemSelecionado?.id ?: System.currentTimeMillis(),
+                data = itemSelecionado?.data ?: dataAtual(),
                 tipo = tipo,
                 veiculo = veiculo,
                 plataforma = if (tipo == "Ganho") plataforma else "",
@@ -431,6 +440,12 @@ fun AplicativoFinanceiro() {
                                 Text(
                                     item.tipo,
                                     fontWeight = FontWeight.Bold
+                                )
+
+                                Text(
+                                    formatarData(item.data),
+                                    color = AzulClaro,
+                                    style = MaterialTheme.typography.labelSmall
                                 )
 
                                 Text(
