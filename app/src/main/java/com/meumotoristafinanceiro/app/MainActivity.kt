@@ -26,6 +26,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.text.NumberFormat
 import java.util.Locale
+import java.text.SimpleDateFormat
+import java.util.Date
 
 private val Azul = Color(0xFF123B70)
 private val AzulClaro = Color(0xFF2878CF)
@@ -33,9 +35,14 @@ private val Verde = Color(0xFF16834A)
 private val Vermelho = Color(0xFFCB4040)
 private val Fundo = Color(0xFFF3F6FA)
 private val moeda = NumberFormat.getCurrencyInstance(Locale("pt", "BR"))
+private fun dataAtual(): String {
+    return SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+        .format(Date())
+}
 
 data class Lancamento(
     val id: Long,
+    val data: String,
     val tipo: String,
     val veiculo: String,
     val plataforma: String,
@@ -83,6 +90,7 @@ fun AplicativoFinanceiro() {
                 add(
                     Lancamento(
                         item.optLong("id", i.toLong() + 1),
+                        item.optString("data", dataAtual()),
                         item.optString("tipo"),
                         item.optString("veiculo"),
                         item.optString("plataforma"),
