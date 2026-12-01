@@ -1,6 +1,7 @@
 package com.meumotoristafinanceiro.app
 
 import android.os.Bundle
+import com.google.firebase.auth.FirebaseAuth
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
 import android.content.Intent
@@ -162,6 +163,11 @@ fun AplicativoFinanceiro(
     var metaMensal by remember { mutableStateOf(prefs.getFloat("meta_mensal", 6000f).toString()) }
     var usuarioAcesso by remember { mutableStateOf(prefs.getString("usuario_acesso", "") ?: "") }
     var senhaAcesso by remember { mutableStateOf("") }
+    var emailDigitado by remember { mutableStateOf("") }
+    var cadastroFirebase by remember { mutableStateOf(false) }
+    var usarAcessoAntigo by remember { mutableStateOf(false) }
+    var carregandoAuth by remember { mutableStateOf(false) }
+    val firebaseAuth = remember { FirebaseAuth.getInstance() }
     var usuarioDigitado by remember { mutableStateOf("") }
     var senhaDigitada by remember { mutableStateOf("") }
     var autenticado by remember { mutableStateOf(false) }
@@ -707,52 +713,124 @@ fun AplicativoFinanceiro(
     if (!autenticado) {
         AlertDialog(
             onDismissRequest = { },
-            title = { Text(if (cadastroInicial) "Criar acesso ao DriverPro" else "Acesso ao DriverPro") },
+            title = { Text(if (usarAcessoAntigo) "Acesso antigo" else "Acesso ao DriverPro") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (cadastroInicial) {
-                        Text("Cadastre um usuário e uma senha para proteger seus dados.")
-                        OutlinedTextField(value = usuarioDigitado, onValueChange = { usuarioDigitado = it }, label = { Text("Criar usuário") }, singleLine = true)
-                        OutlinedTextField(value = senhaDigitada, onValueChange = { senhaDigitada = it }, label = { Text("Criar senha (mínimo 6 caracteres)") }, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), singleLine = true)
+                    if (usarAcessoAntigo) {
+                        Text("Entre com o usuário e a senha que você já utilizava neste aparelho.")
+                        OutlinedTextField(value = usuarioDigitado, onValueChange = { usuarioDigitado = it }, label = { Text("Usuário antigo") }, singleLine = true)
+                        OutlinedTextField(value = senhaDigitada, onValueChange = { senhaDigitada = it }, label = { Text("Senha antiga") }, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), singleLine = true)
                     } else {
-                        OutlinedTextField(value = usuarioDigitado, onValueChange = { usuarioDigitado = it }, label = { Text("Usuário") }, singleLine = true)
-                        OutlinedTextField(value = senhaDigitada, onValueChange = { senhaDigitada = it }, label = { Text("Senha") }, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), singleLine = true)
+                        Text(if (cadastroFirebase) "Crie sua conta com um e-mail válido. Você poderá recuperar a senha por e-mail." else "Entre com seu e-mail e senha.")
+                        OutlinedTextField(
+                            value = emailDigitado,
+                            onValueChange = { emailDigitado = it.trim() },
+                            label = { Text("E-mail") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
+                        )
+                        OutlinedTextField(
+                            value = senhaDigitada,
+                            onValueChange = { senhaDigitada = it },
+                            label = { Text("Senha (mínimo 6 caracteres)") },
+                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                            singleLine = true
+                        )
+                        TextButton(onClick = { cadastroFirebase = !cadastroFirebase; erroAcesso = "" }) {
+                            Text(if (cadastroFirebase) "Já tenho uma conta. Entrar" else "Criar nova conta")
+                        }
+                        if (!cadastroFirebase) {
+                            TextButton(onClick = {
+                                if (!android.util.Patterns.EMAIL_ADDRESS.matcher(emailDigitado).matches()) {
+                                    erroAcesso = "Digite seu e-mail para receber o link de recuperação."
+                                } else {
+                                    carregandoAuth = true
+                                    erroAcesso = ""
+                                    firebaseAuth.sendPasswordResetEmail(emailDigitado)
+                                        .addOnCompleteListener { tarefa ->
+                                            carregandoAuth = false
+                                            erroAcesso = if (tarefa.isSuccessful) {
+                                                "Se o e-mail estiver cadastrado, enviaremos um link para redefinir sua senha."
+                                            } else {
+                                                tarefa.exception?.localizedMessage ?: "Não foi possível enviar o e-mail de recuperação."
+                                            }
+                                        }
+                                }
+                            }, enabled = !carregandoAuth) {
+                                Text("Esqueci minha senha")
+                            }
+                        }
+                        if (prefs.getBoolean("acesso_configurado", false)) {
+                            TextButton(onClick = { usarAcessoAntigo = true; erroAcesso = "" }) {
+                                Text("Entrar com meu acesso antigo deste aparelho")
+                            }
+                        }
                     }
-                    if (erroAcesso.isNotBlank()) Text(erroAcesso, color = Vermelho)
+                    if (carregandoAuth) {
+                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                    }
+                    if (erroAcesso.isNotBlank()) {
+                        Text(erroAcesso, color = Vermelho)
+                    }
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    if (cadastroInicial) {
-                        if (usuarioDigitado.isBlank() || senhaDigitada.length < 6) {
-                            erroAcesso = "Informe um usuário e uma senha com pelo menos 6 caracteres."
+                TextButton(
+                    enabled = !carregandoAuth,
+                    onClick = {
+                        if (usarAcessoAntigo) {
+                            val saltString = prefs.getString("senha_salt", null)
+                            val hashString = prefs.getString("senha_hash", null)
+                            val salt = saltString?.let { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }
+                            val esperado = hashString?.let { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }
+                            val calculado = if (salt != null) SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1")
+                                .generateSecret(PBEKeySpec(senhaDigitada.toCharArray(), salt, 120000, 256)).encoded else byteArrayOf()
+                            if (usuarioDigitado == usuarioAcesso && esperado != null && MessageDigest.isEqual(esperado, calculado)) {
+                                autenticado = true
+                                senhaDigitada = ""
+                                erroAcesso = ""
+                            } else {
+                                erroAcesso = "Usuário ou senha antigos incorretos."
+                            }
+                        } else if (!android.util.Patterns.EMAIL_ADDRESS.matcher(emailDigitado).matches()) {
+                            erroAcesso = "Informe um endereço de e-mail válido."
+                        } else if (senhaDigitada.length < 6) {
+                            erroAcesso = "A senha deve ter pelo menos 6 caracteres."
                         } else {
-                            val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
-                            val hash = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1")
-                                .generateSecret(PBEKeySpec(senhaDigitada.toCharArray(), salt, 120000, 256)).encoded
-                            prefs.edit().putString("usuario_acesso", usuarioDigitado.trim())
-                                .putString("senha_salt", android.util.Base64.encodeToString(salt, android.util.Base64.NO_WRAP))
-                                .putString("senha_hash", android.util.Base64.encodeToString(hash, android.util.Base64.NO_WRAP))
-                                .putBoolean("acesso_configurado", true).apply()
-                            usuarioAcesso = usuarioDigitado.trim()
-                            cadastroInicial = false
-                            autenticado = true
-                            senhaDigitada = ""
-                        }
-                    } else {
-                        val saltString = prefs.getString("senha_salt", null)
-                        val hashString = prefs.getString("senha_hash", null)
-                        val salt = saltString?.let { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }
-                        val esperado = hashString?.let { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }
-                        val calculado = if (salt != null) SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1")
-                            .generateSecret(PBEKeySpec(senhaDigitada.toCharArray(), salt, 120000, 256)).encoded else byteArrayOf()
-                        if (usuarioDigitado == usuarioAcesso && esperado != null && MessageDigest.isEqual(esperado, calculado)) {
-                            autenticado = true
-                            senhaDigitada = ""
+                            carregandoAuth = true
                             erroAcesso = ""
-                        } else erroAcesso = "Usuário ou senha incorretos."
+                            val operacao = if (cadastroFirebase) {
+                                firebaseAuth.createUserWithEmailAndPassword(emailDigitado, senhaDigitada)
+                            } else {
+                                firebaseAuth.signInWithEmailAndPassword(emailDigitado, senhaDigitada)
+                            }
+                            operacao.addOnCompleteListener { tarefa ->
+                                carregandoAuth = false
+                                if (tarefa.isSuccessful) {
+                                    autenticado = true
+                                    senhaDigitada = ""
+                                    erroAcesso = ""
+                                } else {
+                                    erroAcesso = when (tarefa.exception) {
+                                        is com.google.firebase.auth.FirebaseAuthUserCollisionException -> "Este e-mail já possui uma conta. Faça login."
+                                        is com.google.firebase.auth.FirebaseAuthInvalidUserException -> "Conta não encontrada. Confira o e-mail ou crie uma conta."
+                                        is com.google.firebase.auth.FirebaseAuthInvalidCredentialsException -> "E-mail ou senha inválidos."
+                                        else -> tarefa.exception?.localizedMessage ?: "Não foi possível autenticar. Verifique sua conexão."
+                                    }
+                                }
+                            }
+                        }
                     }
-                }) { Text(if (cadastroInicial) "Cadastrar e entrar" else "Entrar") }
+                ) {
+                    Text(if (usarAcessoAntigo) "Entrar" else if (cadastroFirebase) "Criar conta" else "Entrar")
+                }
+            },
+            dismissButton = {
+                if (usarAcessoAntigo) {
+                    TextButton(onClick = { usarAcessoAntigo = false; senhaDigitada = ""; erroAcesso = "" }) {
+                        Text("Voltar para e-mail")
+                    }
+                }
             }
         )
     }
