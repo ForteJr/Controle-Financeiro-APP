@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "MeuMotoristaFinanceiro"
+rootProject.name = "DriverPro"
 include(":app")
