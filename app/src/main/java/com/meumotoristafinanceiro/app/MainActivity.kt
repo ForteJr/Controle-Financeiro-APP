@@ -64,7 +64,8 @@ data class Lancamento(
     val plataforma: String,
     val valor: Double,
     val km: Double,
-    val observacao: String
+    val observacao: String,
+    val descricao: String = ""
 )
 
 class MainActivity : ComponentActivity() {
@@ -116,7 +117,8 @@ fun AplicativoFinanceiro() {
                         plataforma = item.optString("plataforma"),
                         valor = item.optDouble("valor"),
                         km = item.optDouble("km"),
-                        observacao = item.optString("observacao")
+                        observacao = item.optString("observacao"),
+                        descricao = item.optString("descricao", "")
                     )
                 )
             }
@@ -144,6 +146,11 @@ fun AplicativoFinanceiro() {
     var km by remember { mutableStateOf("") }
     var observacao by remember { mutableStateOf("") }
 
+    // NOVO CAMPO PARA OPÇÃO OUTROS
+    var descricaoOutro by remember {
+        mutableStateOf("")
+    }
+
     fun salvarDados() {
         val dados = JSONArray()
 
@@ -158,6 +165,7 @@ fun AplicativoFinanceiro() {
                     .put("valor", it.valor)
                     .put("km", it.km)
                     .put("observacao", it.observacao)
+                    .put("descricao", it.descricao)
             )
         }
 
@@ -174,6 +182,7 @@ fun AplicativoFinanceiro() {
         valor = ""
         km = ""
         observacao = ""
+        descricaoOutro = ""
         dialogo = true
     }
 
@@ -185,38 +194,55 @@ fun AplicativoFinanceiro() {
         valor = item.valor.toString()
         km = item.km.toString()
         observacao = item.observacao
+        descricaoOutro = item.descricao
         dialogo = true
     }
 
     fun salvarLancamento() {
+
         val numero = valor.replace(",", ".").toDoubleOrNull()
 
-        if (numero != null && numero > 0) {
-            val novo = Lancamento(
-                id = itemSelecionado?.id ?: System.currentTimeMillis(),
-                data = itemSelecionado?.data ?: dataAtual(),
-                tipo = tipo,
-                veiculo = veiculo,
-                plataforma = if (tipo == "Ganho") plataforma else "",
-                valor = numero,
-                km = km.replace(",", ".").toDoubleOrNull() ?: 0.0,
-                observacao = observacao
-            )
+        val precisaDescricao =
+            (tipo == "Ganho" && plataforma == "Outra") ||
+            tipo == "Outra despesa"
 
-            val indice = lancamentos.indexOfFirst {
-                it.id == novo.id
-            }
-
-            if (indice >= 0) {
-                lancamentos[indice] = novo
-            } else {
-                lancamentos.add(novo)
-            }
-
-            salvarDados()
-            dialogo = false
-            itemSelecionado = null
+        if (numero == null || numero <= 0) {
+            return
         }
+
+        if (precisaDescricao && descricaoOutro.isBlank()) {
+            return
+        }
+
+        val novo = Lancamento(
+            id = itemSelecionado?.id ?: System.currentTimeMillis(),
+            data = itemSelecionado?.data ?: dataAtual(),
+            tipo = tipo,
+            veiculo = veiculo,
+            plataforma = if (tipo == "Ganho") plataforma else "",
+            valor = numero,
+            km = km.replace(",", ".").toDoubleOrNull() ?: 0.0,
+            observacao = observacao,
+            descricao = if (precisaDescricao) {
+                descricaoOutro.trim()
+            } else {
+                ""
+            }
+        )
+
+        val indice = lancamentos.indexOfFirst {
+            it.id == novo.id
+        }
+
+        if (indice >= 0) {
+            lancamentos[indice] = novo
+        } else {
+            lancamentos.add(novo)
+        }
+
+        salvarDados()
+        dialogo = false
+        itemSelecionado = null
     }
 
     val ganhos = lancamentos
@@ -474,6 +500,16 @@ fun AplicativoFinanceiro() {
                                     style = MaterialTheme.typography.bodySmall
                                 )
 
+                                // EXIBE A DESCRIÇÃO DE OUTROS
+                                if (item.descricao.isNotBlank()) {
+                                    Text(
+                                        item.descricao,
+                                        color = AzulClaro,
+                                        fontWeight = FontWeight.Medium,
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+
                                 if (item.observacao.isNotBlank()) {
                                     Text(
                                         item.observacao,
@@ -531,7 +567,7 @@ fun AplicativoFinanceiro() {
 
             item {
                 Text(
-                    "DriverPro • Versão 1.3",
+                    "DriverPro • Versão 1.4",
                     color = Color.Gray,
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.padding(vertical = 12.dp)
@@ -540,7 +576,7 @@ fun AplicativoFinanceiro() {
         }
     }
 
-    // NOVA TELA PROFISSIONAL DE LANÇAMENTO
+    // TELA DE LANÇAMENTO
     if (dialogo) {
         Dialog(
             onDismissRequest = {
@@ -557,7 +593,6 @@ fun AplicativoFinanceiro() {
             ) {
                 Column(Modifier.fillMaxSize()) {
 
-                    // Cabeçalho
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -598,7 +633,6 @@ fun AplicativoFinanceiro() {
 
                     HorizontalDivider(color = Color.LightGray)
 
-                    // Formulário
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -608,7 +642,7 @@ fun AplicativoFinanceiro() {
                         verticalArrangement = Arrangement.spacedBy(17.dp)
                     ) {
 
-                        // Tipo
+                        // TIPO
                         Card(
                             shape = RoundedCornerShape(18.dp),
                             colors = CardDefaults.cardColors(
@@ -637,7 +671,9 @@ fun AplicativoFinanceiro() {
                                     ).forEach { opcao ->
                                         FilterChip(
                                             selected = tipo == opcao,
-                                            onClick = { tipo = opcao },
+                                            onClick = {
+                                                tipo = opcao
+                                            },
                                             label = { Text(opcao) },
                                             leadingIcon = {
                                                 if (tipo == opcao) {
@@ -653,7 +689,7 @@ fun AplicativoFinanceiro() {
                             }
                         }
 
-                        // Valor
+                        // VALOR
                         Card(
                             shape = RoundedCornerShape(18.dp),
                             colors = CardDefaults.cardColors(
@@ -691,7 +727,7 @@ fun AplicativoFinanceiro() {
                             }
                         }
 
-                        // Veículos: Carro, Moto e Bike
+                        // VEÍCULO
                         Card(
                             shape = RoundedCornerShape(18.dp),
                             colors = CardDefaults.cardColors(
@@ -730,7 +766,7 @@ fun AplicativoFinanceiro() {
                             }
                         }
 
-                        // Plataforma
+                        // PLATAFORMA
                         if (tipo == "Ganho") {
                             Card(
                                 shape = RoundedCornerShape(18.dp),
@@ -761,7 +797,9 @@ fun AplicativoFinanceiro() {
                                         ).forEach { opcao ->
                                             FilterChip(
                                                 selected = plataforma == opcao,
-                                                onClick = { plataforma = opcao },
+                                                onClick = {
+                                                    plataforma = opcao
+                                                },
                                                 label = { Text(opcao) }
                                             )
                                         }
@@ -770,7 +808,68 @@ fun AplicativoFinanceiro() {
                             }
                         }
 
-                        // Informações adicionais
+                        // CAMPO DE TEXTO PARA OUTROS
+                        if (
+                            (tipo == "Ganho" && plataforma == "Outra") ||
+                            tipo == "Outra despesa"
+                        ) {
+                            Card(
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = Color.White
+                                )
+                            ) {
+                                Column(
+                                    Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        if (tipo == "Ganho")
+                                            "Informe a plataforma ou origem"
+                                        else
+                                            "Descreva a despesa",
+                                        fontWeight = FontWeight.Bold,
+                                        color = Azul
+                                    )
+
+                                    OutlinedTextField(
+                                        value = descricaoOutro,
+                                        onValueChange = {
+                                            descricaoOutro = it
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        label = { Text("Digite aqui") },
+                                        placeholder = {
+                                            Text(
+                                                if (tipo == "Ganho")
+                                                    "Ex.: Entrega particular"
+                                                else
+                                                    "Ex.: Estacionamento"
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Default.EditNote,
+                                                contentDescription = null
+                                            )
+                                        },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(14.dp),
+                                        isError = descricaoOutro.isBlank()
+                                    )
+
+                                    if (descricaoOutro.isBlank()) {
+                                        Text(
+                                            "A descrição é obrigatória.",
+                                            color = Vermelho,
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // INFORMAÇÕES ADICIONAIS
                         Card(
                             shape = RoundedCornerShape(18.dp),
                             colors = CardDefaults.cardColors(
@@ -826,7 +925,7 @@ fun AplicativoFinanceiro() {
                         }
                     }
 
-                    // Botão fixo inferior
+                    // BOTÃO SALVAR
                     Surface(
                         shadowElevation = 8.dp,
                         color = Color.White
@@ -865,7 +964,7 @@ fun AplicativoFinanceiro() {
         }
     }
 
-    // Confirmação de exclusão
+    // CONFIRMAÇÃO DE EXCLUSÃO
     if (confirmarExclusao) {
         AlertDialog(
             onDismissRequest = {
@@ -911,7 +1010,7 @@ fun AplicativoFinanceiro() {
         )
     }
 
-    // Edição da meta
+    // EDIÇÃO DA META
     if (editarMeta) {
         AlertDialog(
             onDismissRequest = {
