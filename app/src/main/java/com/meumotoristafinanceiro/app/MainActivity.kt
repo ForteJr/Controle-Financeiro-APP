@@ -14,6 +14,8 @@ import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -170,10 +172,25 @@ fun AplicativoFinanceiro(
     val firebaseAuth = remember { FirebaseAuth.getInstance() }
     var usuarioDigitado by remember { mutableStateOf("") }
     var senhaDigitada by remember { mutableStateOf("") }
-    var autenticado by remember { mutableStateOf(false) }
+    var autenticado by remember { mutableStateOf(firebaseAuth.currentUser != null) }
+    var bloqueado by remember { mutableStateOf(false) }
+    var senhaDesbloqueio by remember { mutableStateOf("") }
+    var bloqueioAutomatico by remember { mutableStateOf(prefs.getBoolean("bloqueio_automatico", true)) }
     var erroAcesso by remember { mutableStateOf("") }
     var cadastroInicial by remember { mutableStateOf(!prefs.getBoolean("acesso_configurado", false)) }
     var confirmarExclusao by remember { mutableStateOf(false) }
+
+    val atividade = contexto as? ComponentActivity
+    DisposableEffect(atividade, autenticado, bloqueioAutomatico) {
+        val observador = LifecycleEventObserver { _, evento ->
+            if (evento == Lifecycle.Event.ON_STOP && autenticado && bloqueioAutomatico) {
+                bloqueado = true
+                senhaDesbloqueio = ""
+            }
+        }
+        atividade?.lifecycle?.addObserver(observador)
+        onDispose { atividade?.lifecycle?.removeObserver(observador) }
+    }
 
     var itemSelecionado by remember {
         mutableStateOf<Lancamento?>(null)
@@ -689,8 +706,51 @@ fun AplicativoFinanceiro(
                     OutlinedTextField(value = metaMensal, onValueChange = { metaMensal = it }, label = { Text("Meta mensal (R$)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
                     HorizontalDivider()
                     Text("Acesso ao aplicativo", fontWeight = FontWeight.Bold)
-                    Text("Usuário cadastrado: ${if (usuarioAcesso.isBlank()) "Ainda não configurado" else usuarioAcesso}")
-                    Text("O acesso pode ser redefinido reinstalando o aplicativo; mantenha seus dados protegidos.")
+                    Text("Conta conectada", fontWeight = FontWeight.Bold)
+                    Text(firebaseAuth.currentUser?.email ?: if (usuarioAcesso.isBlank()) "Conta local" else usuarioAcesso)
+                    HorizontalDivider()
+                    Text("Tela de bloqueio", fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Bloqueio automático")
+                            Text("Bloquear ao sair ou minimizar o aplicativo", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                        }
+                        Switch(
+                            checked = bloqueioAutomatico,
+                            onCheckedChange = {
+                                bloqueioAutomatico = it
+                                prefs.edit().putBoolean("bloqueio_automatico", it).apply()
+                            }
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            abrirConfiguracoes = false
+                            senhaDesbloqueio = ""
+                            bloqueado = true
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Lock, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Bloquear aplicativo agora")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            firebaseAuth.signOut()
+                            autenticado = false
+                            bloqueado = false
+                            emailDigitado = ""
+                            senhaDigitada = ""
+                            abrirConfiguracoes = false
+                            erroAcesso = ""
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Logout, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Sair da conta")
+                    }
                     Button(onClick = { criarPdf.launch("DriverPro-relatorio-${dataAtual()}.pdf") }, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Default.PictureAsPdf, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
@@ -708,6 +768,94 @@ fun AplicativoFinanceiro(
             },
             confirmButton = { TextButton(onClick = { abrirConfiguracoes = false }) { Text("Fechar") } }
         )
+    }
+
+
+    // TELA DE BLOQUEIO EM TELA CHEIA
+    if (bloqueado && autenticado) {
+        Dialog(
+            onDismissRequest = { },
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                dismissOnBackPress = false,
+                dismissOnClickOutside = false
+            )
+        ) {
+            Surface(modifier = Modifier.fillMaxSize(), color = Azul) {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Icon(Icons.Default.Lock, contentDescription = null, tint = Color.White, modifier = Modifier.size(64.dp))
+                    Spacer(Modifier.height(22.dp))
+                    Text("DriverPro", color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                    Text("APLICATIVO BLOQUEADO", color = Color.White.copy(alpha = .8f), style = MaterialTheme.typography.labelLarge)
+                    Spacer(Modifier.height(28.dp))
+                    Text(firebaseAuth.currentUser?.email ?: usuarioAcesso.ifBlank { "Usuário conectado" }, color = Color.White)
+                    Spacer(Modifier.height(18.dp))
+                    OutlinedTextField(
+                        value = senhaDesbloqueio,
+                        onValueChange = { senhaDesbloqueio = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Digite sua senha") },
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            focusedLabelColor = Color.White,
+                            unfocusedLabelColor = Color.White.copy(alpha = .8f),
+                            focusedBorderColor = Color.White,
+                            unfocusedBorderColor = Color.White.copy(alpha = .7f)
+                        )
+                    )
+                    if (erroAcesso.isNotBlank()) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(erroAcesso, color = Color(0xFFFFB4AB))
+                    }
+                    Spacer(Modifier.height(18.dp))
+                    Button(
+                        onClick = {
+                            val email = firebaseAuth.currentUser?.email
+                            if (email.isNullOrBlank() || senhaDesbloqueio.isBlank()) {
+                                erroAcesso = "Informe a senha da sua conta para desbloquear."
+                            } else {
+                                carregandoAuth = true
+                                firebaseAuth.signInWithEmailAndPassword(email, senhaDesbloqueio)
+                                    .addOnCompleteListener { tarefa ->
+                                        carregandoAuth = false
+                                        if (tarefa.isSuccessful) {
+                                            bloqueado = false
+                                            senhaDesbloqueio = ""
+                                            erroAcesso = ""
+                                        } else {
+                                            erroAcesso = "Senha incorreta. Tente novamente."
+                                        }
+                                    }
+                            }
+                        },
+                        enabled = !carregandoAuth && senhaDesbloqueio.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Azul)
+                    ) {
+                        if (carregandoAuth) CircularProgressIndicator(modifier = Modifier.size(22.dp))
+                        else Text("DESBLOQUEAR", fontWeight = FontWeight.Bold)
+                    }
+                    TextButton(onClick = {
+                        firebaseAuth.signOut()
+                        autenticado = false
+                        bloqueado = false
+                        senhaDesbloqueio = ""
+                        emailDigitado = ""
+                        senhaDigitada = ""
+                        erroAcesso = ""
+                    }) {
+                        Text("Sair da conta", color = Color.White)
+                    }
+                }
+            }
+        }
     }
 
     if (!autenticado) {
