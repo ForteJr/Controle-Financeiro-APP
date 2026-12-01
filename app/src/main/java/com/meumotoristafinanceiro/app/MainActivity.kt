@@ -307,7 +307,7 @@ fun AplicativoFinanceiro(
         .toDoubleOrNull() ?: 300.0
 
     Scaffold(
-        containerColor = Fundo,
+        containerColor = MaterialTheme.colorScheme.background,
 
         topBar = {
             TopAppBar(
@@ -622,28 +622,40 @@ fun AplicativoFinanceiro(
         if (uri != null) {
             try {
                 val documento = PdfDocument()
-                val paginaInfo = PdfDocument.PageInfo.Builder(595, 842, 1).create()
-                val pagina = documento.startPage(paginaInfo)
-                val canvas = pagina.canvas
-                val pincel = Paint().apply { textSize = 18f; isFakeBoldText = true }
-                canvas.drawText("DriverPro - Relatorio financeiro", 40f, 50f, pincel)
-                pincel.textSize = 11f
-                pincel.isFakeBoldText = false
-                canvas.drawText("Gerado em: ${formatarData(dataAtual())}", 40f, 78f, pincel)
-                canvas.drawText("Ganhos totais: ${moeda.format(ganhos)}", 40f, 110f, pincel)
-                canvas.drawText("Despesas totais: ${moeda.format(despesas)}", 40f, 132f, pincel)
-                canvas.drawText("Lucro total: ${moeda.format(lucro)}", 40f, 154f, pincel)
-                canvas.drawText("Ganhos no mes: ${moeda.format(ganhosMes)}", 40f, 176f, pincel)
-                canvas.drawText("Despesas no mes: ${moeda.format(despesasMes)}", 40f, 198f, pincel)
-                canvas.drawText("Quilometros registrados: ${"%.1f".format(quilometros)} km", 40f, 220f, pincel)
-                canvas.drawText("Lancamentos:", 40f, 258f, pincel.apply { isFakeBoldText = true })
-                pincel.isFakeBoldText = false
-                var y = 282f
+                val titulo = Paint().apply { textSize = 18f; isFakeBoldText = true }
+                val texto = Paint().apply { textSize = 10f }
+                var numeroPagina = 1
+                var pagina = documento.startPage(PdfDocument.PageInfo.Builder(595, 842, numeroPagina).create())
+                var canvas = pagina.canvas
+                fun cabecalho() {
+                    canvas.drawText("DriverPro - Relatorio financeiro", 40f, 48f, titulo)
+                    canvas.drawText("Gerado em: ${formatarData(dataAtual())}  |  Pagina $numeroPagina", 40f, 72f, texto)
+                }
+                cabecalho()
+                val resumo = listOf(
+                    "Ganhos totais: ${moeda.format(ganhos)}",
+                    "Despesas totais: ${moeda.format(despesas)}",
+                    "Lucro total: ${moeda.format(lucro)}",
+                    "Ganhos no mes: ${moeda.format(ganhosMes)}",
+                    "Despesas no mes: ${moeda.format(despesasMes)}",
+                    "Quilometros registrados: ${"%.1f".format(quilometros)} km"
+                )
+                var y = 108f
+                resumo.forEach { linha -> canvas.drawText(linha, 40f, y, texto); y += 20f }
+                canvas.drawText("Lancamentos:", 40f, y + 10f, titulo)
+                y += 34f
                 lancamentos.sortedByDescending { it.data }.forEach { lanc ->
-                    if (y > 810f) return@forEach
-                    val linha = "${formatarData(lanc.data)} | ${lanc.tipo} | ${lanc.veiculo} | ${moeda.format(if (lanc.tipo == "Ganho") lanc.valor else -lanc.valor)}"
-                    canvas.drawText(linha.take(95), 40f, y, pincel)
-                    y += 18f
+                    if (y > 810f) {
+                        documento.finishPage(pagina)
+                        numeroPagina++
+                        pagina = documento.startPage(PdfDocument.PageInfo.Builder(595, 842, numeroPagina).create())
+                        canvas = pagina.canvas
+                        cabecalho()
+                        y = 108f
+                    }
+                    val linha = "${formatarData(lanc.data)} | ${lanc.tipo} | ${lanc.veiculo} | ${lanc.plataforma} | ${moeda.format(if (lanc.tipo == "Ganho") lanc.valor else -lanc.valor)}"
+                    canvas.drawText(linha.take(105), 40f, y, texto)
+                    y += 17f
                 }
                 documento.finishPage(pagina)
                 contexto.contentResolver.openOutputStream(uri)?.use { documento.writeTo(it) }
