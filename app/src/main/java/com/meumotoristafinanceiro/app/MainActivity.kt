@@ -4,11 +4,14 @@ package com.meumotoristafinanceiro.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -16,7 +19,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -25,11 +27,15 @@ import org.json.JSONObject
 import java.text.NumberFormat
 import java.util.Locale
 
-private val Azul = Color(0xFF1456A0)
+private val Azul = Color(0xFF123B70)
+private val AzulClaro = Color(0xFF2878CF)
 private val Verde = Color(0xFF16834A)
+private val Vermelho = Color(0xFFCB4040)
+private val Fundo = Color(0xFFF3F6FA)
 private val moeda = NumberFormat.getCurrencyInstance(Locale("pt", "BR"))
 
 data class Lancamento(
+    val id: Long,
     val tipo: String,
     val veiculo: String,
     val plataforma: String,
@@ -43,7 +49,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme(
-                colorScheme = lightColorScheme(primary = Azul)
+                colorScheme = lightColorScheme(
+                    primary = Azul,
+                    secondary = Verde,
+                    background = Fundo
+                )
             ) {
                 AplicativoFinanceiro()
             }
@@ -54,7 +64,9 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AplicativoFinanceiro() {
-    val contexto = LocalContext.current
+
+    val contexto = androidx.compose.ui.platform.LocalContext.current
+
     val prefs = remember {
         contexto.getSharedPreferences("financeiro", 0)
     }
@@ -64,10 +76,13 @@ fun AplicativoFinanceiro() {
             val dados = JSONArray(
                 prefs.getString("dados", "[]") ?: "[]"
             )
+
             for (i in 0 until dados.length()) {
                 val item = dados.getJSONObject(i)
+
                 add(
                     Lancamento(
+                        item.optLong("id", i.toLong() + 1),
                         item.optString("tipo"),
                         item.optString("veiculo"),
                         item.optString("plataforma"),
@@ -81,24 +96,33 @@ fun AplicativoFinanceiro() {
     }
 
     var dialogo by remember { mutableStateOf(false) }
+    var editarMeta by remember { mutableStateOf(false) }
+    var confirmarExclusao by remember { mutableStateOf(false) }
+
+    var itemSelecionado by remember {
+        mutableStateOf<Lancamento?>(null)
+    }
+
     var meta by remember {
         mutableStateOf(
             prefs.getFloat("meta", 300f).toString()
         )
     }
+
     var tipo by remember { mutableStateOf("Ganho") }
     var veiculo by remember { mutableStateOf("Carro") }
     var plataforma by remember { mutableStateOf("Uber") }
     var valor by remember { mutableStateOf("") }
     var km by remember { mutableStateOf("") }
     var observacao by remember { mutableStateOf("") }
-    var editarMeta by remember { mutableStateOf(false) }
 
-    fun salvar() {
+    fun salvarDados() {
         val dados = JSONArray()
+
         lancamentos.forEach {
             dados.put(
                 JSONObject()
+                    .put("id", it.id)
                     .put("tipo", it.tipo)
                     .put("veiculo", it.veiculo)
                     .put("plataforma", it.plataforma)
@@ -107,7 +131,62 @@ fun AplicativoFinanceiro() {
                     .put("observacao", it.observacao)
             )
         }
-        prefs.edit().putString("dados", dados.toString()).apply()
+
+        prefs.edit()
+            .putString("dados", dados.toString())
+            .apply()
+    }
+
+    fun novoLancamento() {
+        itemSelecionado = null
+        tipo = "Ganho"
+        veiculo = "Carro"
+        plataforma = "Uber"
+        valor = ""
+        km = ""
+        observacao = ""
+        dialogo = true
+    }
+
+    fun editarLancamento(item: Lancamento) {
+        itemSelecionado = item
+        tipo = item.tipo
+        veiculo = item.veiculo
+        plataforma = item.plataforma
+        valor = item.valor.toString()
+        km = item.km.toString()
+        observacao = item.observacao
+        dialogo = true
+    }
+
+    fun salvarLancamento() {
+        val numero = valor.replace(",", ".").toDoubleOrNull()
+
+        if (numero != null && numero > 0) {
+            val novo = Lancamento(
+                id = itemSelecionado?.id ?: System.currentTimeMillis(),
+                tipo = tipo,
+                veiculo = veiculo,
+                plataforma = if (tipo == "Ganho") plataforma else "",
+                valor = numero,
+                km = km.replace(",", ".").toDoubleOrNull() ?: 0.0,
+                observacao = observacao
+            )
+
+            val indice = lancamentos.indexOfFirst {
+                it.id == novo.id
+            }
+
+            if (indice >= 0) {
+                lancamentos[indice] = novo
+            } else {
+                lancamentos.add(novo)
+            }
+
+            salvarDados()
+            dialogo = false
+            itemSelecionado = null
+        }
     }
 
     val ganhos = lancamentos
@@ -120,15 +199,25 @@ fun AplicativoFinanceiro() {
 
     val quilometros = lancamentos.sumOf { it.km }
     val lucro = ganhos - despesas
-    val metaValor = meta.replace(",", ".").toDoubleOrNull() ?: 300.0
+
+    val metaValor = meta.replace(",", ".")
+        .toDoubleOrNull() ?: 300.0
 
     Scaffold(
+        containerColor = Fundo,
+
         topBar = {
             TopAppBar(
                 title = {
                     Column {
-                        Text("Meu Motorista", fontWeight = FontWeight.Bold)
-                        Text("Financeiro 1.0")
+                        Text(
+                            "Meu Motorista",
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "CONTROLE FINANCEIRO",
+                            style = MaterialTheme.typography.labelSmall
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -137,75 +226,126 @@ fun AplicativoFinanceiro() {
                 )
             )
         },
+
         floatingActionButton = {
             FloatingActionButton(
-                onClick = {
-                    tipo = "Ganho"
-                    valor = ""
-                    km = ""
-                    observacao = ""
-                    dialogo = true
-                },
-                containerColor = Verde
+                onClick = { novoLancamento() },
+                containerColor = Verde,
+                contentColor = Color.White
             ) {
                 Icon(Icons.Default.Add, contentDescription = "Adicionar")
             }
         }
+
     ) { espaco ->
+
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(espaco)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 14.dp),
+            contentPadding = PaddingValues(vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(13.dp)
         ) {
+
             item {
                 Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = Azul
-                    ),
-                    shape = RoundedCornerShape(18.dp)
+                    )
                 ) {
-                    Column(Modifier.padding(20.dp)) {
-                        Text("LUCRO REGISTRADO", color = Color.White)
+                    Column(
+                        Modifier.padding(22.dp)
+                    ) {
+                        Text(
+                            "SEU LUCRO REGISTRADO",
+                            color = Color.White.copy(alpha = .8f)
+                        )
+
+                        Spacer(Modifier.height(8.dp))
+
                         Text(
                             moeda.format(lucro),
                             color = Color.White,
                             style = MaterialTheme.typography.headlineLarge,
                             fontWeight = FontWeight.Bold
                         )
+
                         Text(
                             "Ganhos menos despesas",
-                            color = Color.White
+                            color = Color.White.copy(alpha = .8f)
                         )
                     }
                 }
             }
 
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Resumo("Ganhos", moeda.format(ganhos), Verde, Modifier.weight(1f))
-                    Resumo("Despesas", moeda.format(despesas), Color.Red, Modifier.weight(1f))
-                }
-            }
-
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Resumo("Quilômetros", "%.1f km".format(quilometros), Azul, Modifier.weight(1f))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Resumo(
-                        "Lucro por KM",
-                        if (quilometros > 0) moeda.format(lucro / quilometros) else "—",
-                        Azul,
+                        "Ganhos",
+                        moeda.format(ganhos),
+                        Verde,
+                        Modifier.weight(1f)
+                    )
+
+                    Resumo(
+                        "Despesas",
+                        moeda.format(despesas),
+                        Vermelho,
                         Modifier.weight(1f)
                     )
                 }
             }
 
             item {
-                Card {
-                    Column(Modifier.padding(14.dp)) {
-                        Text("Meta financeira diária", fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Resumo(
+                        "Quilômetros",
+                        "%.1f km".format(quilometros),
+                        AzulClaro,
+                        Modifier.weight(1f)
+                    )
+
+                    Resumo(
+                        "Lucro por KM",
+                        if (quilometros > 0)
+                            moeda.format(lucro / quilometros)
+                        else "—",
+                        AzulClaro,
+                        Modifier.weight(1f)
+                    )
+                }
+            }
+
+            item {
+                Card(
+                    shape = RoundedCornerShape(18.dp)
+                ) {
+                    Column(
+                        Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.Flag,
+                                contentDescription = null,
+                                tint = AzulClaro
+                            )
+
+                            Spacer(Modifier.width(8.dp))
+
+                            Text(
+                                "Meta financeira diária",
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
                         Text("Meta: ${moeda.format(metaValor)}")
+
                         LinearProgressIndicator(
                             progress = {
                                 (ganhos / metaValor.coerceAtLeast(1.0))
@@ -213,8 +353,136 @@ fun AplicativoFinanceiro() {
                             },
                             modifier = Modifier.fillMaxWidth()
                         )
-                        TextButton(onClick = { editarMeta = true }) {
-                            Text("Alterar meta")
+
+                        TextButton(
+                            onClick = { editarMeta = true }
+                        ) {
+                            Text("Editar meta")
+                        }
+                    }
+                }
+            }
+
+            item {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Meus lançamentos",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Text(
+                        "${lancamentos.size} registros",
+                        color = AzulClaro,
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
+            }
+
+            if (lancamentos.isEmpty()) {
+                item {
+                    Card {
+                        Column(
+                            Modifier.fillMaxWidth().padding(25.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                Icons.Default.ReceiptLong,
+                                contentDescription = null,
+                                tint = AzulClaro,
+                                modifier = Modifier.size(40.dp)
+                            )
+                            Text("Nenhum lançamento cadastrado")
+                            Text(
+                                "Toque em + para começar",
+                                color = Color.Gray
+                            )
+                        }
+                    }
+                }
+            } else {
+
+                items(
+                    lancamentos.reversed(),
+                    key = { it.id }
+                ) { item ->
+
+                    Card(
+                        shape = RoundedCornerShape(17.dp)
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(13.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    item.tipo,
+                                    fontWeight = FontWeight.Bold
+                                )
+
+                                Text(
+                                    "${item.veiculo} • ${item.plataforma}",
+                                    color = Color.Gray,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+
+                                if (item.observacao.isNotBlank()) {
+                                    Text(
+                                        item.observacao,
+                                        color = Color.Gray,
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+
+                                if (item.km > 0) {
+                                    Text(
+                                        "${item.km} km",
+                                        color = AzulClaro,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+
+                                Text(
+                                    moeda.format(
+                                        if (item.tipo == "Ganho")
+                                            item.valor
+                                        else -item.valor
+                                    ),
+                                    color = if (item.tipo == "Ganho")
+                                        Verde else Vermelho,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+
+                            IconButton(
+                                onClick = {
+                                    editarLancamento(item)
+                                }
+                            ) {
+                                Icon(
+                                    Icons.Default.Edit,
+                                    contentDescription = "Editar",
+                                    tint = AzulClaro
+                                )
+                            }
+
+                            IconButton(
+                                onClick = {
+                                    itemSelecionado = item
+                                    confirmarExclusao = true
+                                }
+                            ) {
+                                Icon(
+                                    Icons.Default.Delete,
+                                    contentDescription = "Excluir",
+                                    tint = Vermelho
+                                )
+                            }
                         }
                     }
                 }
@@ -222,51 +490,46 @@ fun AplicativoFinanceiro() {
 
             item {
                 Text(
-                    "Últimos lançamentos",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
+                    "Meu Motorista Financeiro • Versão 1.2",
+                    color = Color.Gray,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(vertical = 12.dp)
                 )
-            }
-
-            if (lancamentos.isEmpty()) {
-                item {
-                    Text("Toque no botão + para registrar seu primeiro lançamento.")
-                }
-            } else {
-                items(lancamentos.reversed()) { item ->
-                    Card {
-                        Row(
-                            Modifier.fillMaxWidth().padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text("${item.tipo} • ${item.veiculo}", fontWeight = FontWeight.Bold)
-                                Text(
-                                    "${item.plataforma} ${item.observacao} ${item.km} km",
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
-                            Text(
-                                moeda.format(
-                                    if (item.tipo == "Ganho") item.valor else -item.valor
-                                ),
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
             }
         }
     }
 
     if (dialogo) {
         AlertDialog(
-            onDismissRequest = { dialogo = false },
-            title = { Text("Novo lançamento") },
+            onDismissRequest = {
+                dialogo = false
+                itemSelecionado = null
+            },
+
+            title = {
+                Text(
+                    if (itemSelecionado == null)
+                        "Novo lançamento"
+                    else "Editar lançamento"
+                )
+            },
+
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Tipo de lançamento")
-                    listOf("Ganho", "Combustível", "Manutenção", "Outra despesa").forEach {
+                Column(
+                    Modifier
+                        .heightIn(max = 450.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+
+                    Text("Tipo")
+
+                    listOf(
+                        "Ganho",
+                        "Combustível",
+                        "Manutenção",
+                        "Outra despesa"
+                    ).forEach {
                         FilterChip(
                             selected = tipo == it,
                             onClick = { tipo = it },
@@ -275,6 +538,7 @@ fun AplicativoFinanceiro() {
                     }
 
                     Text("Veículo")
+
                     Row {
                         listOf("Carro", "Moto").forEach {
                             FilterChip(
@@ -287,7 +551,14 @@ fun AplicativoFinanceiro() {
 
                     if (tipo == "Ganho") {
                         Text("Plataforma")
-                        listOf("Uber", "99", "InDrive", "Particular", "Outra").forEach {
+
+                        listOf(
+                            "Uber",
+                            "99",
+                            "InDrive",
+                            "Particular",
+                            "Outra"
+                        ).forEach {
                             FilterChip(
                                 selected = plataforma == it,
                                 onClick = { plataforma = it },
@@ -297,49 +568,83 @@ fun AplicativoFinanceiro() {
                     }
 
                     OutlinedTextField(
-                        valor,
-                        { valor = it },
+                        value = valor,
+                        onValueChange = { valor = it },
                         label = { Text("Valor em R$") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Decimal
+                        ),
+                        singleLine = true
                     )
 
                     OutlinedTextField(
-                        km,
-                        { km = it },
-                        label = { Text("Quilômetros rodados") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                        value = km,
+                        onValueChange = { km = it },
+                        label = { Text("Quilômetros") },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Decimal
+                        ),
+                        singleLine = true
                     )
 
                     OutlinedTextField(
-                        observacao,
-                        { observacao = it },
-                        label = { Text("Observação") }
+                        value = observacao,
+                        onValueChange = { observacao = it },
+                        label = { Text("Observação") },
+                        singleLine = true
                     )
                 }
             },
+
             confirmButton = {
+                TextButton(onClick = { salvarLancamento() }) {
+                    Text("Salvar alterações")
+                }
+            },
+
+            dismissButton = {
                 TextButton(onClick = {
-                    val numero = valor.replace(",", ".").toDoubleOrNull()
-                    if (numero != null && numero > 0) {
-                        lancamentos.add(
-                            Lancamento(
-                                tipo,
-                                veiculo,
-                                if (tipo == "Ganho") plataforma else "",
-                                numero,
-                                km.replace(",", ".").toDoubleOrNull() ?: 0.0,
-                                observacao
-                            )
-                        )
-                        salvar()
-                        dialogo = false
-                    }
+                    dialogo = false
+                    itemSelecionado = null
                 }) {
-                    Text("Salvar")
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
+
+    if (confirmarExclusao) {
+        AlertDialog(
+            onDismissRequest = {
+                confirmarExclusao = false
+            },
+            title = { Text("Excluir lançamento?") },
+            text = {
+                Text("Esta ação removerá o registro selecionado.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        itemSelecionado?.let { item ->
+                            lancamentos.removeAll {
+                                it.id == item.id
+                            }
+                            salvarDados()
+                        }
+                        itemSelecionado = null
+                        confirmarExclusao = false
+                    }
+                ) {
+                    Text("Excluir", color = Vermelho)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { dialogo = false }) {
+                TextButton(
+                    onClick = {
+                        confirmarExclusao = false
+                        itemSelecionado = null
+                    }
+                ) {
                     Text("Cancelar")
                 }
             }
@@ -349,22 +654,29 @@ fun AplicativoFinanceiro() {
     if (editarMeta) {
         AlertDialog(
             onDismissRequest = { editarMeta = false },
-            title = { Text("Meta diária") },
+            title = { Text("Editar meta diária") },
             text = {
                 OutlinedTextField(
-                    meta,
-                    { meta = it },
-                    label = { Text("Valor da meta em R$") }
+                    value = meta,
+                    onValueChange = { meta = it },
+                    label = { Text("Meta em R$") },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Decimal
+                    )
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
-                    prefs.edit().putFloat(
-                        "meta",
-                        meta.replace(",", ".").toFloatOrNull() ?: 300f
-                    ).apply()
-                    editarMeta = false
-                }) {
+                TextButton(
+                    onClick = {
+                        val novaMeta = meta.replace(",", ".").toFloatOrNull()
+                        if (novaMeta != null && novaMeta > 0) {
+                            prefs.edit()
+                                .putFloat("meta", novaMeta)
+                                .apply()
+                            editarMeta = false
+                        }
+                    }
+                ) {
                     Text("Salvar")
                 }
             },
@@ -384,10 +696,27 @@ fun Resumo(
     cor: Color,
     modifier: Modifier = Modifier
 ) {
-    Card(modifier) {
-        Column(Modifier.padding(12.dp)) {
-            Text(titulo, color = Color.Gray)
-            Text(valor, color = cor, fontWeight = FontWeight.Bold)
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(17.dp)
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(15.dp)
+        ) {
+            Text(
+                titulo,
+                color = Color.Gray,
+                style = MaterialTheme.typography.labelMedium
+            )
+
+            Spacer(Modifier.height(5.dp))
+
+            Text(
+                valor,
+                color = cor,
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium
+            )
         }
     }
 }
