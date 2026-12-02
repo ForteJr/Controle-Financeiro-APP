@@ -524,7 +524,7 @@ fun AplicativoFinanceiro(
                             modifier = Modifier.fillMaxWidth()
                         )
                         Text("Lucro do mês: ${moeda.format(lucroMes)}")
-                        TextButton(onClick = { abrirConfiguracoes = true }) { Text("Configurar metas") }
+                        TextButton(onClick = { secaoConfiguracoes = "Metas financeiras"; abrirConfiguracoes = true }) { Text("Configurar metas mensais") }
                     }
                 }
             }
