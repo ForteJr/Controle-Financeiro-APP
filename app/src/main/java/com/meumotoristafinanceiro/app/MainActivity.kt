@@ -163,6 +163,7 @@ fun AplicativoFinanceiro(
 
     var dialogo by remember { mutableStateOf(false) }
     var editarMeta by remember { mutableStateOf(false) }
+    var editarMetaMensal by remember { mutableStateOf(false) }
     var abrirConfiguracoes by remember { mutableStateOf(false) }
     var metaMensal by remember { mutableStateOf(prefs.getFloat("meta_mensal", 6000f).toString()) }
     var usuarioAcesso by remember { mutableStateOf(prefs.getString("usuario_acesso", "") ?: "") }
@@ -524,7 +525,7 @@ fun AplicativoFinanceiro(
                             modifier = Modifier.fillMaxWidth()
                         )
                         Text("Lucro do mês: ${moeda.format(lucroMes)}")
-                        TextButton(onClick = { secaoConfiguracoes = "Metas financeiras"; abrirConfiguracoes = true }) { Text("Configurar metas mensais") }
+                        TextButton(onClick = { editarMetaMensal = true }) { Text("Editar meta mensal") }
                     }
                 }
             }
@@ -760,7 +761,7 @@ fun AplicativoFinanceiro(
                         Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        val secoes = listOf("Geral", "Metas financeiras", "Segurança e acesso", "Relatórios", "Documentos e materiais", "Apoie o DriverPro")
+                        val secoes = listOf("Geral", "Segurança e acesso", "Relatórios", "Documentos e materiais", "Apoie o DriverPro")
                         secoes.forEach { secao ->
                             Card(shape = RoundedCornerShape(16.dp)) {
                                 Column(Modifier.fillMaxWidth().padding(14.dp)) {
@@ -782,28 +783,6 @@ fun AplicativoFinanceiro(
                                                     Text("Tema escuro", modifier = Modifier.weight(1f))
                                                     Switch(checked = temaEscuro, onCheckedChange = onTemaChange)
                                                 }
-                                            }
-                                            "Metas financeiras" -> {
-                                                OutlinedTextField(value = meta, onValueChange = { meta = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Meta diária (R$)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
-                                                OutlinedTextField(value = metaMensal, onValueChange = { metaMensal = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Meta mensal (R$)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
-                                                Button(onClick = {
-                                                    fun converterMeta(valor: String): Float? {
-                                                        val limpo = valor.trim()
-                                                            .replace("R$", "", ignoreCase = true)
-                                                            .replace(" ", "")
-                                                        val normalizado = if (limpo.contains(",")) {
-                                                            limpo.replace(".", "").replace(",", ".")
-                                                        } else limpo
-                                                        return normalizado.toFloatOrNull()
-                                                    }
-                                                    val diaria = converterMeta(meta)
-                                                    val mensal = converterMeta(metaMensal)
-                                                    if (diaria != null && diaria > 0f && mensal != null && mensal > 0f) {
-                                                        prefs.edit().putFloat("meta", diaria).putFloat("meta_mensal", mensal).apply()
-                                                        erroAcesso = ""
-                                                        android.widget.Toast.makeText(contexto, "Metas salvas.", android.widget.Toast.LENGTH_SHORT).show()
-                                                    } else erroAcesso = "Informe valores válidos maiores que zero. Ex.: 6000,00"
-                                                }, modifier = Modifier.fillMaxWidth()) { Text("Salvar metas") }
                                             }
                                             "Segurança e acesso" -> {
                                                 Text("Conta: " + (firebaseAuth.currentUser?.email ?: if (usuarioAcesso.isBlank()) "Conta local" else usuarioAcesso))
@@ -1735,6 +1714,36 @@ fun AplicativoFinanceiro(
             }
         )
     }
+
+    // EDIÇÃO DA META MENSAL — mesmo padrão visual da meta diária
+    if (editarMetaMensal) {
+        AlertDialog(
+            onDismissRequest = { editarMetaMensal = false },
+            title = { Text("Editar meta mensal") },
+            text = {
+                OutlinedTextField(
+                    value = metaMensal,
+                    onValueChange = { metaMensal = it },
+                    label = { Text("Meta mensal em R$") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val novaMeta = metaMensal.replace(",", ".").toFloatOrNull()
+                    if (novaMeta != null && novaMeta > 0f) {
+                        prefs.edit().putFloat("meta_mensal", novaMeta).apply()
+                        editarMetaMensal = false
+                    }
+                }) { Text("Salvar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { editarMetaMensal = false }) { Text("Cancelar") }
+            }
+        )
+    }
+
 }
 
 @Composable
