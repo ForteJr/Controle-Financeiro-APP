@@ -5,6 +5,7 @@ import com.google.firebase.auth.FirebaseAuth
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
 import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import java.security.MessageDigest
