@@ -178,6 +178,7 @@ fun AplicativoFinanceiro(
     var usuarioDigitado by remember { mutableStateOf("") }
     var senhaDigitada by remember { mutableStateOf("") }
     var exigirSenhaAbertura by remember { mutableStateOf(prefs.getBoolean("exigir_senha_abertura", false)) }
+    var tipoSenhaAbertura by remember { mutableStateOf(prefs.getString("tipo_senha_abertura", "email") ?: "email") }
     var autenticado by remember { mutableStateOf(!prefs.getBoolean("exigir_senha_abertura", false)) }
     var bloqueado by remember { mutableStateOf(false) }
     var senhaDesbloqueio by remember { mutableStateOf("") }
@@ -775,17 +776,33 @@ fun AplicativoFinanceiro(
                                             }
                                             "Segurança e acesso" -> {
                                                 Text("Senha ao abrir o aplicativo", fontWeight = FontWeight.SemiBold)
-                                                Text("Por padrão, o DriverPro abre diretamente, sem pedir senha. Ative abaixo para exigir acesso por e-mail ou senha local nas próximas aberturas.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                                                Text("Escolha como deseja proteger a abertura do aplicativo.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                                                Text("Tipo de ativação", fontWeight = FontWeight.SemiBold)
+                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    FilterChip(selected = tipoSenhaAbertura == "email", onClick = { tipoSenhaAbertura = "email"; prefs.edit().putString("tipo_senha_abertura", "email").apply() }, label = { Text("E-mail e senha") })
+                                                    FilterChip(selected = tipoSenhaAbertura == "local", onClick = { tipoSenhaAbertura = "local"; prefs.edit().putString("tipo_senha_abertura", "local").apply() }, label = { Text("Senha local") })
+                                                }
+                                                Text(if (tipoSenhaAbertura == "email") "Usa a conta cadastrada no Firebase. Será necessário informar e-mail e senha." else "Usa uma senha cadastrada somente neste aparelho e funciona sem internet.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                                     Column(Modifier.weight(1f)) {
                                                         Text("Exigir senha ao abrir")
                                                         Text(if (exigirSenhaAbertura) "Ativado: será solicitada na próxima abertura" else "Desativado: abrir diretamente", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                                                     }
-                                                    Switch(checked = exigirSenhaAbertura, onCheckedChange = {
-                                                        exigirSenhaAbertura = it
-                                                        prefs.edit().putBoolean("exigir_senha_abertura", it).apply()
-                                                        if (!it) autenticado = true
-                                                        android.widget.Toast.makeText(contexto, if (it) "Proteção por senha ativada para a próxima abertura." else "O aplicativo abrirá sem solicitar senha.", android.widget.Toast.LENGTH_LONG).show()
+                                                    Switch(checked = exigirSenhaAbertura, onCheckedChange = { ativar ->
+                                                        val credencialDisponivel = if (tipoSenhaAbertura == "local") prefs.contains("senha_local_hash") else firebaseAuth.currentUser?.email?.isNotBlank() == true
+                                                        if (ativar && tipoSenhaAbertura == "local" && !credencialDisponivel) {
+                                                            erroAcesso = "Cadastre uma senha local antes de ativar essa opção."
+                                                            senhaLocalConfiguracao = ""; confirmarSenhaLocal = ""; dialogoSenhaLocal = true
+                                                        } else if (ativar && tipoSenhaAbertura == "email" && !credencialDisponivel) {
+                                                            erroAcesso = "Entre ou crie uma conta com e-mail antes de ativar essa opção."
+                                                            android.widget.Toast.makeText(contexto, erroAcesso, android.widget.Toast.LENGTH_LONG).show()
+                                                        } else {
+                                                            exigirSenhaAbertura = ativar
+                                                            prefs.edit().putBoolean("exigir_senha_abertura", ativar).apply()
+                                                            if (!ativar) autenticado = true
+                                                            else { autenticado = false; usarAcessoAntigo = tipoSenhaAbertura == "local"; cadastroFirebase = false; senhaDigitada = ""; erroAcesso = "" }
+                                                            android.widget.Toast.makeText(contexto, if (ativar) "Proteção ativada para a próxima abertura." else "O aplicativo abrirá sem solicitar senha.", android.widget.Toast.LENGTH_LONG).show()
+                                                        }
                                                     })
                                                 }
                                                 HorizontalDivider()
@@ -1041,6 +1058,7 @@ fun AplicativoFinanceiro(
     }
 
     if (exigirSenhaAbertura && !autenticado) {
+        usarAcessoAntigo = tipoSenhaAbertura == "local"
         Dialog(
             onDismissRequest = { },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
