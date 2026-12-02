@@ -1006,7 +1006,7 @@ fun AplicativoFinanceiro(
     }
 
     // TELA DE BLOQUEIO EM TELA CHEIA
-    if (bloqueado && autenticado) {
+    if (bloqueado) {
         Dialog(
             onDismissRequest = { },
             properties = DialogProperties(
