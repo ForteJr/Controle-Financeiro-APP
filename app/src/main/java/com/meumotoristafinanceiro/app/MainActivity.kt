@@ -5,7 +5,6 @@ import com.google.firebase.auth.FirebaseAuth
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
 import android.content.Intent
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import java.security.MessageDigest
@@ -736,7 +735,7 @@ fun AplicativoFinanceiro(
                         Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        val secoes = listOf("Geral", "Metas financeiras", "Segurança e acesso", "Relatórios", "Documentos e materiais", "Apoiar o projeto")
+                        val secoes = listOf("Geral", "Metas financeiras", "Segurança e acesso", "Relatórios", "Documentos e materiais")
                         secoes.forEach { secao ->
                             Card(shape = RoundedCornerShape(16.dp)) {
                                 Column(Modifier.fillMaxWidth().padding(14.dp)) {
@@ -834,27 +833,6 @@ fun AplicativoFinanceiro(
                                                     Icon(Icons.Default.PictureAsPdf, contentDescription = null)
                                                     Spacer(Modifier.width(8.dp))
                                                     Text("Gerar relatório financeiro em PDF")
-                                                }
-                                            }
-                                            "Apoiar o projeto" -> {
-                                                Text("O DriverPro é um projeto em evolução. Seu apoio ajuda a manter melhorias, correções e novos recursos.", color = Color.Gray)
-                                                OutlinedButton(onClick = {
-                                                    contexto.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/ForteJr/DriverPro")))
-                                                }, modifier = Modifier.fillMaxWidth()) {
-                                                    Icon(Icons.Default.Favorite, contentDescription = null)
-                                                    Spacer(Modifier.width(8.dp))
-                                                    Text("Apoiar pelo GitHub")
-                                                }
-                                                OutlinedButton(onClick = {
-                                                    val compartilhar = Intent(Intent.ACTION_SEND).apply {
-                                                        type = "text/plain"
-                                                        putExtra(Intent.EXTRA_TEXT, "Conheça o DriverPro: https://github.com/ForteJr/DriverPro")
-                                                    }
-                                                    contexto.startActivity(Intent.createChooser(compartilhar, "Compartilhar DriverPro"))
-                                                }, modifier = Modifier.fillMaxWidth()) {
-                                                    Icon(Icons.Default.Share, contentDescription = null)
-                                                    Spacer(Modifier.width(8.dp))
-                                                    Text("Divulgar o projeto")
                                                 }
                                             }
                                             "Documentos e materiais" -> {
