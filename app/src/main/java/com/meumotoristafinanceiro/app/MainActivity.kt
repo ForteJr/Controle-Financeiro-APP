@@ -738,7 +738,7 @@ fun AplicativoFinanceiro(
                         Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        val secoes = listOf("Geral", "Metas financeiras", "Segurança e acesso", "Relatórios", "Documentos e materiais")
+                        val secoes = listOf("Geral", "Metas financeiras", "Segurança e acesso", "Relatórios", "Documentos e materiais", "Apoie o DriverPro")
                         secoes.forEach { secao ->
                             Card(shape = RoundedCornerShape(16.dp)) {
                                 Column(Modifier.fillMaxWidth().padding(14.dp)) {
@@ -880,6 +880,43 @@ fun AplicativoFinanceiro(
                                                     Icon(Icons.Default.CollectionsBookmark, contentDescription = null)
                                                     Spacer(Modifier.width(8.dp))
                                                     Text("Apresentação e catálogo")
+                                                }
+                                            }
+                                            "Apoie o DriverPro" -> {
+                                                Text(
+                                                    "Ajude a manter o projeto e contribuir para o desenvolvimento de melhorias e novas funcionalidades.",
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    style = MaterialTheme.typography.bodyMedium
+                                                )
+                                                Button(
+                                                    onClick = {
+                                                        val endereco = "https://www.doativa.com/driverpro-apoie-o-desenvolvimento"
+                                                        try {
+                                                            contexto.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(endereco)))
+                                                        } catch (_: Exception) {
+                                                            android.widget.Toast.makeText(contexto, "Não foi possível abrir a página de apoio.", android.widget.Toast.LENGTH_LONG).show()
+                                                        }
+                                                    },
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Icon(Icons.Default.Favorite, contentDescription = null)
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text("Apoiar o projeto")
+                                                }
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        val mensagem = "Conheça o DriverPro e ajude a manter o projeto! Apoie o desenvolvimento: https://www.doativa.com/driverpro-apoie-o-desenvolvimento"
+                                                        val compartilhar = Intent(Intent.ACTION_SEND).apply {
+                                                            type = "text/plain"
+                                                            putExtra(Intent.EXTRA_TEXT, mensagem)
+                                                        }
+                                                        contexto.startActivity(Intent.createChooser(compartilhar, "Compartilhar DriverPro"))
+                                                    },
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Icon(Icons.Default.Share, contentDescription = null)
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text("Compartilhar campanha")
                                                 }
                                             }
                                         }
