@@ -787,13 +787,22 @@ fun AplicativoFinanceiro(
                                                 OutlinedTextField(value = meta, onValueChange = { meta = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Meta diária (R$)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
                                                 OutlinedTextField(value = metaMensal, onValueChange = { metaMensal = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Meta mensal (R$)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
                                                 Button(onClick = {
-                                                    val diaria = meta.replace(",", ".").toFloatOrNull()
-                                                    val mensal = metaMensal.replace(",", ".").toFloatOrNull()
-                                                    if (diaria != null && diaria > 0 && mensal != null && mensal > 0) {
+                                                    fun converterMeta(valor: String): Float? {
+                                                        val limpo = valor.trim()
+                                                            .replace("R$", "", ignoreCase = true)
+                                                            .replace(" ", "")
+                                                        val normalizado = if (limpo.contains(",")) {
+                                                            limpo.replace(".", "").replace(",", ".")
+                                                        } else limpo
+                                                        return normalizado.toFloatOrNull()
+                                                    }
+                                                    val diaria = converterMeta(meta)
+                                                    val mensal = converterMeta(metaMensal)
+                                                    if (diaria != null && diaria > 0f && mensal != null && mensal > 0f) {
                                                         prefs.edit().putFloat("meta", diaria).putFloat("meta_mensal", mensal).apply()
                                                         erroAcesso = ""
                                                         android.widget.Toast.makeText(contexto, "Metas salvas.", android.widget.Toast.LENGTH_SHORT).show()
-                                                    } else erroAcesso = "Informe metas válidas maiores que zero."
+                                                    } else erroAcesso = "Informe valores válidos maiores que zero. Ex.: 6000,00"
                                                 }, modifier = Modifier.fillMaxWidth()) { Text("Salvar metas") }
                                             }
                                             "Segurança e acesso" -> {
