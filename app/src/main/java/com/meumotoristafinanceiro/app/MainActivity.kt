@@ -192,6 +192,8 @@ fun AplicativoFinanceiro(
     var dialogoRecuperacao by remember { mutableStateOf(false) }
     var emailRecuperacao by remember { mutableStateOf("") }
     var materialSelecionado by remember { mutableStateOf("") }
+    var codigosRecuperacaoExibidos by remember { mutableStateOf<List<String>>(emptyList()) }
+    var dialogoCodigosRecuperacao by remember { mutableStateOf(false) }
 
     val atividade = contexto as? ComponentActivity
     DisposableEffect(atividade, autenticado, bloqueioAutomatico) {
@@ -225,6 +227,23 @@ fun AplicativoFinanceiro(
     // NOVO CAMPO PARA OPÇÃO OUTROS
     var descricaoOutro by remember {
         mutableStateOf("")
+    }
+
+    fun hashCodigoRecuperacao(codigo: String): String {
+        val bytes = MessageDigest.getInstance("SHA-256").digest(codigo.trim().uppercase(Locale.ROOT).toByteArray())
+        return bytes.joinToString("") { "%02x".format(it) }
+    }
+
+    fun validarCodigoRecuperacao(codigo: String): Boolean {
+        return try {
+            val armazenados = JSONArray(prefs.getString("codigos_recuperacao_hash", "[]") ?: "[]")
+            val hash = hashCodigoRecuperacao(codigo)
+            val indice = (0 until armazenados.length()).firstOrNull { armazenados.optString(it) == hash } ?: return false
+            val restantes = JSONArray()
+            for (i in 0 until armazenados.length()) if (i != indice) restantes.put(armazenados.getString(i))
+            prefs.edit().putString("codigos_recuperacao_hash", restantes.toString()).apply()
+            true
+        } catch (_: Exception) { false }
     }
 
     fun validarSenhaLocal(senha: String): Boolean {
@@ -811,6 +830,26 @@ fun AplicativoFinanceiro(
                                                     Text(if (prefs.contains("senha_local_hash")) "Alterar senha local" else "Cadastrar senha local")
                                                 }
                                                 Text("A senha local permite acessar este aparelho sem internet.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        val codigos = List(8) {
+                                                            ByteArray(6).also { SecureRandom().nextBytes(it) }
+                                                                .joinToString("") { byte -> "%02X".format(byte) }
+                                                        }
+                                                        val hashes = JSONArray()
+                                                        codigos.forEach { hashes.put(hashCodigoRecuperacao(it)) }
+                                                        prefs.edit().putString("codigos_recuperacao_hash", hashes.toString()).apply()
+                                                        codigosRecuperacaoExibidos = codigos
+                                                        dialogoCodigosRecuperacao = true
+                                                    },
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    enabled = prefs.contains("senha_local_hash")
+                                                ) {
+                                                    Icon(Icons.Default.VpnKey, contentDescription = null)
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text("Gerar códigos de recuperação")
+                                                }
+                                                Text("Cada código só pode ser usado uma vez. Gerar novos códigos invalida os anteriores.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                                     Column(Modifier.weight(1f)) {
                                                         Text("Tela de bloqueio")
@@ -988,6 +1027,33 @@ fun AplicativoFinanceiro(
         )
     }
 
+    if (dialogoCodigosRecuperacao) {
+        AlertDialog(
+            onDismissRequest = { dialogoCodigosRecuperacao = false; codigosRecuperacaoExibidos = emptyList() },
+            title = { Text("Seus códigos de recuperação") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Guarde estes códigos em local seguro. Eles aparecem somente agora. Cada código pode ser usado uma única vez.")
+                    codigosRecuperacaoExibidos.forEach { codigo ->
+                        Text(codigo, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                    }
+                    Text("Ao gerar novos códigos, os anteriores deixam de funcionar.", color = Vermelho, style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val texto = codigosRecuperacaoExibidos.joinToString("\n")
+                    val clipboard = contexto.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Códigos DriverPro", texto))
+                    android.widget.Toast.makeText(contexto, "Códigos copiados.", android.widget.Toast.LENGTH_SHORT).show()
+                }) { Text("Copiar códigos") }
+            },
+            dismissButton = {
+                TextButton(onClick = { dialogoCodigosRecuperacao = false; codigosRecuperacaoExibidos = emptyList() }) { Text("Fechar") }
+            }
+        )
+    }
+
     // TELA DE BLOQUEIO EM TELA CHEIA
     if (bloqueado) {
         Dialog(
@@ -1037,9 +1103,9 @@ fun AplicativoFinanceiro(
                             if (senhaDesbloqueio.isBlank()) {
                                 erroAcesso = "Digite sua senha para desbloquear."
                             } else if (tipoSenhaBloqueio == "local") {
-                                if (validarSenhaLocal(senhaDesbloqueio)) {
+                                if (validarSenhaLocal(senhaDesbloqueio) || validarCodigoRecuperacao(senhaDesbloqueio)) {
                                     bloqueado = false; senhaDesbloqueio = ""; erroAcesso = ""
-                                } else erroAcesso = "Senha local incorreta. Tente novamente."
+                                } else erroAcesso = "Senha ou código inválido. Tente novamente."
                             } else {
                                 val email = firebaseAuth.currentUser?.email
                                 if (email.isNullOrBlank()) erroAcesso = "Não foi possível localizar o e-mail da conta."
