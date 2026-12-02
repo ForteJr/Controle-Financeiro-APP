@@ -177,7 +177,8 @@ fun AplicativoFinanceiro(
     val firebaseAuth = remember { FirebaseAuth.getInstance() }
     var usuarioDigitado by remember { mutableStateOf("") }
     var senhaDigitada by remember { mutableStateOf("") }
-    var autenticado by remember { mutableStateOf(firebaseAuth.currentUser != null) }
+    var exigirSenhaAbertura by remember { mutableStateOf(prefs.getBoolean("exigir_senha_abertura", false)) }
+    var autenticado by remember { mutableStateOf(!prefs.getBoolean("exigir_senha_abertura", false)) }
     var bloqueado by remember { mutableStateOf(false) }
     var senhaDesbloqueio by remember { mutableStateOf("") }
     var bloqueioAutomatico by remember { mutableStateOf(prefs.getBoolean("bloqueio_automatico", false)) }
@@ -773,6 +774,21 @@ fun AplicativoFinanceiro(
                                                 }, modifier = Modifier.fillMaxWidth()) { Text("Salvar metas") }
                                             }
                                             "Segurança e acesso" -> {
+                                                Text("Senha ao abrir o aplicativo", fontWeight = FontWeight.SemiBold)
+                                                Text("Por padrão, o DriverPro abre diretamente, sem pedir senha. Ative abaixo para exigir acesso por e-mail ou senha local nas próximas aberturas.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Column(Modifier.weight(1f)) {
+                                                        Text("Exigir senha ao abrir")
+                                                        Text(if (exigirSenhaAbertura) "Ativado: será solicitada na próxima abertura" else "Desativado: abrir diretamente", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                                                    }
+                                                    Switch(checked = exigirSenhaAbertura, onCheckedChange = {
+                                                        exigirSenhaAbertura = it
+                                                        prefs.edit().putBoolean("exigir_senha_abertura", it).apply()
+                                                        if (!it) autenticado = true
+                                                        android.widget.Toast.makeText(contexto, if (it) "Proteção por senha ativada para a próxima abertura." else "O aplicativo abrirá sem solicitar senha.", android.widget.Toast.LENGTH_LONG).show()
+                                                    })
+                                                }
+                                                HorizontalDivider()
                                                 Text("Conta: " + (firebaseAuth.currentUser?.email ?: if (usuarioAcesso.isBlank()) "Conta local" else usuarioAcesso))
                                                 OutlinedButton(onClick = {
                                                     senhaLocalConfiguracao = ""; confirmarSenhaLocal = ""; dialogoSenhaLocal = true
@@ -1024,7 +1040,7 @@ fun AplicativoFinanceiro(
         }
     }
 
-    if (!autenticado) {
+    if (exigirSenhaAbertura && !autenticado) {
         Dialog(
             onDismissRequest = { },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
