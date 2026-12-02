@@ -180,6 +180,7 @@ fun AplicativoFinanceiro(
     var exigirSenhaAbertura by remember { mutableStateOf(prefs.getBoolean("exigir_senha_abertura", false)) }
     var tipoSenhaAbertura by remember { mutableStateOf(prefs.getString("tipo_senha_abertura", "email") ?: "email") }
     var autenticado by remember { mutableStateOf(!prefs.getBoolean("exigir_senha_abertura", false)) }
+    var exigirLoginAposSair by remember { mutableStateOf(false) }
     var bloqueado by remember { mutableStateOf(false) }
     var senhaDesbloqueio by remember { mutableStateOf("") }
     var bloqueioAutomatico by remember { mutableStateOf(prefs.getBoolean("bloqueio_automatico", false)) }
@@ -854,7 +855,7 @@ fun AplicativoFinanceiro(
                                                     }
                                                 }
                                                 OutlinedButton(onClick = {
-                                                    firebaseAuth.signOut(); autenticado = false; bloqueado = false
+                                                    firebaseAuth.signOut(); autenticado = false; bloqueado = false; exigirLoginAposSair = true
                                                     emailDigitado = ""; senhaDigitada = ""; abrirConfiguracoes = false; erroAcesso = ""
                                                 }, modifier = Modifier.fillMaxWidth()) {
                                                     Icon(Icons.Default.Logout, contentDescription = null)
@@ -1082,6 +1083,7 @@ fun AplicativoFinanceiro(
                         firebaseAuth.signOut()
                         autenticado = false
                         bloqueado = false
+                        exigirLoginAposSair = true
                         senhaDesbloqueio = ""
                         emailDigitado = ""
                         senhaDigitada = ""
@@ -1094,7 +1096,7 @@ fun AplicativoFinanceiro(
         }
     }
 
-    if (exigirSenhaAbertura && !autenticado) {
+    if ((exigirSenhaAbertura || exigirLoginAposSair) && !autenticado) {
         usarAcessoAntigo = tipoSenhaAbertura == "local"
         Dialog(
             onDismissRequest = { },
@@ -1152,7 +1154,7 @@ fun AplicativoFinanceiro(
                                         val esperado = hashString?.let { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }
                                         val calculado = if (salt != null && senhaDigitada.isNotBlank()) SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1").generateSecret(PBEKeySpec(senhaDigitada.toCharArray(), salt, 120000, 256)).encoded else byteArrayOf()
                                         if (esperado != null && MessageDigest.isEqual(esperado, calculado)) {
-                                            autenticado = true; senhaDigitada = ""; erroAcesso = ""
+                                            autenticado = true; exigirLoginAposSair = false; bloqueado = false; senhaDigitada = ""; erroAcesso = ""
                                         } else erroAcesso = "Senha local incorreta."
                                     } else if (!android.util.Patterns.EMAIL_ADDRESS.matcher(emailDigitado).matches()) {
                                         erroAcesso = "Informe um endereço de e-mail válido."
@@ -1163,7 +1165,7 @@ fun AplicativoFinanceiro(
                                         val operacao = if (cadastroFirebase) firebaseAuth.createUserWithEmailAndPassword(emailDigitado, senhaDigitada) else firebaseAuth.signInWithEmailAndPassword(emailDigitado, senhaDigitada)
                                         operacao.addOnCompleteListener { tarefa ->
                                             carregandoAuth = false
-                                            if (tarefa.isSuccessful) { autenticado = true; senhaDigitada = ""; erroAcesso = "" }
+                                            if (tarefa.isSuccessful) { autenticado = true; exigirLoginAposSair = false; bloqueado = false; senhaDigitada = ""; erroAcesso = "" }
                                             else erroAcesso = when (tarefa.exception) {
                                                 is com.google.firebase.auth.FirebaseAuthUserCollisionException -> "Este e-mail já possui uma conta. Faça login."
                                                 is com.google.firebase.auth.FirebaseAuthInvalidUserException -> "Conta não encontrada. Confira o e-mail ou crie uma conta."
