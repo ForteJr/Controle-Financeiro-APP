@@ -182,6 +182,9 @@ fun AplicativoFinanceiro(
     var erroAcesso by remember { mutableStateOf("") }
     var cadastroInicial by remember { mutableStateOf(!prefs.getBoolean("acesso_configurado", false)) }
     var confirmarExclusao by remember { mutableStateOf(false) }
+    var secaoConfiguracoes by remember { mutableStateOf("Geral") }
+    var dialogoRecuperacao by remember { mutableStateOf(false) }
+    var emailRecuperacao by remember { mutableStateOf("") }
 
     val atividade = contexto as? ComponentActivity
     DisposableEffect(atividade, autenticado, bloqueioAutomatico) {
@@ -694,98 +697,123 @@ fun AplicativoFinanceiro(
     }
 
     if (abrirConfiguracoes) {
-        AlertDialog(
+        Dialog(
             onDismissRequest = { abrirConfiguracoes = false },
-            title = { Text("Configurações do DriverPro") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Tema escuro", modifier = Modifier.weight(1f))
-                        Switch(checked = temaEscuro, onCheckedChange = onTemaChange)
-                    }
-                    HorizontalDivider()
-                    Text("Metas financeiras", fontWeight = FontWeight.Bold)
-                    OutlinedTextField(value = meta, onValueChange = { meta = it }, label = { Text("Meta diária (R$)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
-                    OutlinedTextField(value = metaMensal, onValueChange = { metaMensal = it }, label = { Text("Meta mensal (R$)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
-                    HorizontalDivider()
-                    Text("Acesso ao aplicativo", fontWeight = FontWeight.Bold)
-                    OutlinedButton(
-                        onClick = {
-                            senhaLocalConfiguracao = ""
-                            confirmarSenhaLocal = ""
-                            dialogoSenhaLocal = true
-                        },
-                        modifier = Modifier.fillMaxWidth()
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+        ) {
+            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                Column(Modifier.fillMaxSize()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Icon(Icons.Default.Key, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (prefs.contains("senha_local_hash")) "Alterar senha local" else "Cadastrar senha local")
-                    }
-                    Text("A senha local permite entrar neste aparelho mesmo sem internet.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-                    Text("Conta conectada", fontWeight = FontWeight.Bold)
-                    Text(firebaseAuth.currentUser?.email ?: if (usuarioAcesso.isBlank()) "Conta local" else usuarioAcesso)
-                    HorizontalDivider()
-                    Text("Tela de bloqueio", fontWeight = FontWeight.Bold)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Bloqueio automático")
-                            Text("Bloquear ao sair ou minimizar o aplicativo", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                        Column {
+                            Text("Configurações", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                            Text("DriverPro", color = AzulClaro)
                         }
-                        Switch(
-                            checked = bloqueioAutomatico,
-                            onCheckedChange = {
-                                bloqueioAutomatico = it
-                                prefs.edit().putBoolean("bloqueio_automatico", it).apply()
+                        IconButton(onClick = { abrirConfiguracoes = false }) {
+                            Icon(Icons.Default.Close, contentDescription = "Fechar")
+                        }
+                    }
+                    HorizontalDivider()
+                    Column(
+                        Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        val secoes = listOf("Geral", "Metas financeiras", "Segurança e acesso", "Relatórios")
+                        secoes.forEach { secao ->
+                            Card(shape = RoundedCornerShape(16.dp)) {
+                                Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(secao, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                                        IconButton(onClick = { secaoConfiguracoes = if (secaoConfiguracoes == secao) "" else secao }) {
+                                            Icon(if (secaoConfiguracoes == secao) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = "Abrir submenu")
+                                        }
+                                    }
+                                    if (secaoConfiguracoes == secao) {
+                                        Spacer(Modifier.height(8.dp))
+                                        when (secao) {
+                                            "Geral" -> {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Text("Tema escuro", modifier = Modifier.weight(1f))
+                                                    Switch(checked = temaEscuro, onCheckedChange = onTemaChange)
+                                                }
+                                            }
+                                            "Metas financeiras" -> {
+                                                OutlinedTextField(value = meta, onValueChange = { meta = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Meta diária (R$)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                                                OutlinedTextField(value = metaMensal, onValueChange = { metaMensal = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Meta mensal (R$)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                                                Button(onClick = {
+                                                    val diaria = meta.replace(",", ".").toFloatOrNull()
+                                                    val mensal = metaMensal.replace(",", ".").toFloatOrNull()
+                                                    if (diaria != null && diaria > 0 && mensal != null && mensal > 0) {
+                                                        prefs.edit().putFloat("meta", diaria).putFloat("meta_mensal", mensal).apply()
+                                                        erroAcesso = ""
+                                                        Toast.makeText(contexto, "Metas salvas.", Toast.LENGTH_SHORT).show()
+                                                    } else erroAcesso = "Informe metas válidas maiores que zero."
+                                                }, modifier = Modifier.fillMaxWidth()) { Text("Salvar metas") }
+                                            }
+                                            "Segurança e acesso" -> {
+                                                Text("Conta: " + (firebaseAuth.currentUser?.email ?: if (usuarioAcesso.isBlank()) "Conta local" else usuarioAcesso))
+                                                OutlinedButton(onClick = {
+                                                    senhaLocalConfiguracao = ""; confirmarSenhaLocal = ""; dialogoSenhaLocal = true
+                                                }, modifier = Modifier.fillMaxWidth()) {
+                                                    Icon(Icons.Default.Key, contentDescription = null)
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text(if (prefs.contains("senha_local_hash")) "Alterar senha local" else "Cadastrar senha local")
+                                                }
+                                                Text("A senha local permite acessar este aparelho sem internet.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Column(Modifier.weight(1f)) {
+                                                        Text("Bloqueio automático")
+                                                        Text("Bloquear ao sair ou minimizar o aplicativo", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                                                    }
+                                                    Switch(checked = bloqueioAutomatico, onCheckedChange = {
+                                                        bloqueioAutomatico = it
+                                                        prefs.edit().putBoolean("bloqueio_automatico", it).apply()
+                                                    })
+                                                }
+                                                Button(onClick = {
+                                                    abrirConfiguracoes = false; senhaDesbloqueio = ""; bloqueado = true
+                                                }, modifier = Modifier.fillMaxWidth()) {
+                                                    Icon(Icons.Default.Lock, contentDescription = null)
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text("Bloquear aplicativo agora")
+                                                }
+                                                OutlinedButton(onClick = {
+                                                    firebaseAuth.signOut(); autenticado = false; bloqueado = false
+                                                    emailDigitado = ""; senhaDigitada = ""; abrirConfiguracoes = false; erroAcesso = ""
+                                                }, modifier = Modifier.fillMaxWidth()) {
+                                                    Icon(Icons.Default.Logout, contentDescription = null)
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text("Sair da conta")
+                                                }
+                                            }
+                                            "Relatórios" -> {
+                                                Button(onClick = { criarPdf.launch("DriverPro-relatorio-${dataAtual()}.pdf") }, modifier = Modifier.fillMaxWidth()) {
+                                                    Icon(Icons.Default.PictureAsPdf, contentDescription = null)
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text("Gerar relatório em PDF")
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
-                        )
-                    }
-                    Button(
-                        onClick = {
-                            abrirConfiguracoes = false
-                            senhaDesbloqueio = ""
-                            bloqueado = true
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.Lock, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Bloquear aplicativo agora")
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            firebaseAuth.signOut()
-                            autenticado = false
-                            bloqueado = false
-                            emailDigitado = ""
-                            senhaDigitada = ""
-                            abrirConfiguracoes = false
-                            erroAcesso = ""
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.Logout, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Sair da conta")
-                    }
-                    Button(onClick = { criarPdf.launch("DriverPro-relatorio-${dataAtual()}.pdf") }, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Default.PictureAsPdf, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Gerar relatório em PDF")
-                    }
-                    Button(onClick = {
-                        val diaria = meta.replace(",", ".").toFloatOrNull()
-                        val mensal = metaMensal.replace(",", ".").toFloatOrNull()
-                        if (diaria != null && diaria > 0 && mensal != null && mensal > 0) {
-                            prefs.edit().putFloat("meta", diaria).putFloat("meta_mensal", mensal).apply()
-                            abrirConfiguracoes = false
                         }
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Salvar configurações") }
+                    }
+                    HorizontalDivider()
+                    TextButton(onClick = { abrirConfiguracoes = false }, modifier = Modifier.fillMaxWidth().padding(8.dp)) {
+                        Text("Fechar configurações")
+                    }
                 }
-            },
-            confirmButton = { TextButton(onClick = { abrirConfiguracoes = false }) { Text("Fechar") } }
-        )
+            }
+        }
     }
-
 
     if (dialogoSenhaLocal) {
         AlertDialog(
@@ -908,130 +936,140 @@ fun AplicativoFinanceiro(
     }
 
     if (!autenticado) {
-        AlertDialog(
+        Dialog(
             onDismissRequest = { },
-            title = { Text(if (usarAcessoAntigo) "Acesso antigo" else "Acesso ao DriverPro") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (usarAcessoAntigo) {
-                        Text("Entre com sua senha local cadastrada neste aparelho. Não é necessário estar conectado à internet.")
-                        OutlinedTextField(value = senhaDigitada, onValueChange = { senhaDigitada = it }, label = { Text("Senha local") }, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), singleLine = true)
-                        TextButton(onClick = { usarAcessoAntigo = false; senhaDigitada = ""; erroAcesso = "" }) { Text("Entrar com e-mail e senha") }
-                    } else {
-                        Text(if (cadastroFirebase) "Crie sua conta com um e-mail válido. Você poderá recuperar a senha por e-mail." else "Entre com seu e-mail e senha.")
-                        OutlinedTextField(
-                            value = emailDigitado,
-                            onValueChange = { emailDigitado = it.trim() },
-                            label = { Text("E-mail") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
-                        )
-                        OutlinedTextField(
-                            value = senhaDigitada,
-                            onValueChange = { senhaDigitada = it },
-                            label = { Text("Senha (mínimo 6 caracteres)") },
-                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                            singleLine = true
-                        )
-                        TextButton(onClick = { cadastroFirebase = !cadastroFirebase; erroAcesso = "" }) {
-                            Text(if (cadastroFirebase) "Já tenho uma conta. Entrar" else "Criar nova conta")
-                        }
-                        if (!cadastroFirebase) {
-                            TextButton(onClick = {
-                                if (!android.util.Patterns.EMAIL_ADDRESS.matcher(emailDigitado).matches()) {
-                                    erroAcesso = "Digite seu e-mail para receber o link de recuperação."
-                                } else {
-                                    carregandoAuth = true
-                                    erroAcesso = ""
-                                    firebaseAuth.sendPasswordResetEmail(emailDigitado)
-                                        .addOnCompleteListener { tarefa ->
-                                            carregandoAuth = false
-                                            erroAcesso = if (tarefa.isSuccessful) {
-                                                "Se o e-mail estiver cadastrado, enviaremos um link para redefinir sua senha."
-                                            } else {
-                                                tarefa.exception?.localizedMessage ?: "Não foi possível enviar o e-mail de recuperação."
-                                            }
-                                        }
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+        ) {
+            Surface(modifier = Modifier.fillMaxSize(), color = Azul) {
+                Column(
+                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 26.dp, vertical = 30.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Icon(Icons.Default.DirectionsCar, contentDescription = null, tint = Color.White, modifier = Modifier.size(68.dp))
+                    Spacer(Modifier.height(16.dp))
+                    Text("DriverPro", color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                    Text("SEU CONTROLE FINANCEIRO", color = Color.White.copy(alpha = .8f), style = MaterialTheme.typography.labelLarge)
+                    Spacer(Modifier.height(30.dp))
+                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(if (usarAcessoAntigo) "Acesso local" else if (cadastroFirebase) "Criar conta" else "Bem-vindo de volta", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                            if (usarAcessoAntigo) {
+                                Text("Entre com a senha local cadastrada neste aparelho. Não precisa de internet.")
+                                OutlinedTextField(value = senhaDigitada, onValueChange = { senhaDigitada = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Senha local") }, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), singleLine = true)
+                                TextButton(onClick = { usarAcessoAntigo = false; senhaDigitada = ""; erroAcesso = "" }) { Text("Entrar com e-mail e senha") }
+                            } else {
+                                Text(if (cadastroFirebase) "Use um e-mail válido para criar sua conta." else "Acesse sua conta com e-mail e senha.")
+                                OutlinedTextField(value = emailDigitado, onValueChange = { emailDigitado = it.trim() }, modifier = Modifier.fillMaxWidth(), label = { Text("E-mail") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+                                OutlinedTextField(value = senhaDigitada, onValueChange = { senhaDigitada = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Senha") }, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), singleLine = true)
+                                TextButton(onClick = { cadastroFirebase = !cadastroFirebase; erroAcesso = "" }) {
+                                    Text(if (cadastroFirebase) "Já tenho uma conta. Entrar" else "Criar nova conta")
                                 }
-                            }, enabled = !carregandoAuth) {
-                                Text("Esqueci minha senha")
-                            }
-                        }
-                        if (prefs.contains("senha_local_hash")) {
-                            TextButton(onClick = { usarAcessoAntigo = true; senhaDigitada = ""; erroAcesso = "" }) {
-                                Text("Entrar com senha local deste aparelho")
-                            }
-                        } else {
-                            TextButton(onClick = { abrirConfiguracoes = true; erroAcesso = "" }) {
-                                Text("Configurar senha local nas configurações")
-                            }
-                        }
-                    }
-                    if (carregandoAuth) {
-                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                    }
-                    if (erroAcesso.isNotBlank()) {
-                        Text(erroAcesso, color = Vermelho)
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = !carregandoAuth,
-                    onClick = {
-                        if (usarAcessoAntigo) {
-                            val saltString = prefs.getString("senha_local_salt", null)
-                            val hashString = prefs.getString("senha_local_hash", null)
-                            val salt = saltString?.let { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }
-                            val esperado = hashString?.let { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }
-                            val calculado = if (salt != null && senhaDigitada.isNotBlank()) SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1")
-                                .generateSecret(PBEKeySpec(senhaDigitada.toCharArray(), salt, 120000, 256)).encoded else byteArrayOf()
-                            if (esperado != null && MessageDigest.isEqual(esperado, calculado)) {
-                                autenticado = true
-                                senhaDigitada = ""
-                                erroAcesso = ""
-                            } else {
-                                erroAcesso = "Senha local incorreta."
-                            }
-                        } else if (!android.util.Patterns.EMAIL_ADDRESS.matcher(emailDigitado).matches()) {
-                            erroAcesso = "Informe um endereço de e-mail válido."
-                        } else if (senhaDigitada.length < 6) {
-                            erroAcesso = "A senha deve ter pelo menos 6 caracteres."
-                        } else {
-                            carregandoAuth = true
-                            erroAcesso = ""
-                            val operacao = if (cadastroFirebase) {
-                                firebaseAuth.createUserWithEmailAndPassword(emailDigitado, senhaDigitada)
-                            } else {
-                                firebaseAuth.signInWithEmailAndPassword(emailDigitado, senhaDigitada)
-                            }
-                            operacao.addOnCompleteListener { tarefa ->
-                                carregandoAuth = false
-                                if (tarefa.isSuccessful) {
-                                    autenticado = true
-                                    senhaDigitada = ""
-                                    erroAcesso = ""
+                                if (!cadastroFirebase) {
+                                    TextButton(onClick = { emailRecuperacao = emailDigitado; dialogoRecuperacao = true; erroAcesso = "" }, modifier = Modifier.align(Alignment.Start)) {
+                                        Text("Esqueci minha senha")
+                                    }
+                                }
+                                if (prefs.contains("senha_local_hash")) {
+                                    TextButton(onClick = { usarAcessoAntigo = true; senhaDigitada = ""; erroAcesso = "" }, modifier = Modifier.align(Alignment.Start)) {
+                                        Text("Entrar com senha local deste aparelho")
+                                    }
                                 } else {
-                                    erroAcesso = when (tarefa.exception) {
-                                        is com.google.firebase.auth.FirebaseAuthUserCollisionException -> "Este e-mail já possui uma conta. Faça login."
-                                        is com.google.firebase.auth.FirebaseAuthInvalidUserException -> "Conta não encontrada. Confira o e-mail ou crie uma conta."
-                                        is com.google.firebase.auth.FirebaseAuthInvalidCredentialsException -> "E-mail ou senha inválidos."
-                                        else -> tarefa.exception?.localizedMessage ?: "Não foi possível autenticar. Verifique sua conexão."
+                                    TextButton(onClick = { abrirConfiguracoes = true; erroAcesso = "" }, modifier = Modifier.align(Alignment.Start)) {
+                                        Text("Configurar senha local")
                                     }
                                 }
                             }
+                            if (carregandoAuth) CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                            if (erroAcesso.isNotBlank()) Text(erroAcesso, color = Vermelho)
+                            Button(
+                                enabled = !carregandoAuth,
+                                onClick = {
+                                    if (usarAcessoAntigo) {
+                                        val saltString = prefs.getString("senha_local_salt", null)
+                                        val hashString = prefs.getString("senha_local_hash", null)
+                                        val salt = saltString?.let { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }
+                                        val esperado = hashString?.let { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }
+                                        val calculado = if (salt != null && senhaDigitada.isNotBlank()) SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1").generateSecret(PBEKeySpec(senhaDigitada.toCharArray(), salt, 120000, 256)).encoded else byteArrayOf()
+                                        if (esperado != null && MessageDigest.isEqual(esperado, calculado)) {
+                                            autenticado = true; senhaDigitada = ""; erroAcesso = ""
+                                        } else erroAcesso = "Senha local incorreta."
+                                    } else if (!android.util.Patterns.EMAIL_ADDRESS.matcher(emailDigitado).matches()) {
+                                        erroAcesso = "Informe um endereço de e-mail válido."
+                                    } else if (senhaDigitada.length < 6) {
+                                        erroAcesso = "A senha deve ter pelo menos 6 caracteres."
+                                    } else {
+                                        carregandoAuth = true; erroAcesso = ""
+                                        val operacao = if (cadastroFirebase) firebaseAuth.createUserWithEmailAndPassword(emailDigitado, senhaDigitada) else firebaseAuth.signInWithEmailAndPassword(emailDigitado, senhaDigitada)
+                                        operacao.addOnCompleteListener { tarefa ->
+                                            carregandoAuth = false
+                                            if (tarefa.isSuccessful) { autenticado = true; senhaDigitada = ""; erroAcesso = "" }
+                                            else erroAcesso = when (tarefa.exception) {
+                                                is com.google.firebase.auth.FirebaseAuthUserCollisionException -> "Este e-mail já possui uma conta. Faça login."
+                                                is com.google.firebase.auth.FirebaseAuthInvalidUserException -> "Conta não encontrada. Confira o e-mail ou crie uma conta."
+                                                is com.google.firebase.auth.FirebaseAuthInvalidCredentialsException -> "E-mail ou senha inválidos."
+                                                else -> tarefa.exception?.localizedMessage ?: "Não foi possível autenticar. Verifique sua conexão."
+                                            }
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth().height(52.dp),
+                                shape = RoundedCornerShape(14.dp)
+                            ) { Text(if (usarAcessoAntigo) "ENTRAR" else if (cadastroFirebase) "CRIAR CONTA" else "ENTRAR") }
                         }
                     }
-                ) {
-                    Text(if (usarAcessoAntigo) "Entrar" else if (cadastroFirebase) "Criar conta" else "Entrar")
+                    Spacer(Modifier.height(20.dp))
+                    Text("Seus dados financeiros em um só lugar.", color = Color.White.copy(alpha = .8f))
+                }
+            }
+        }
+    }
+
+    if (dialogoRecuperacao) {
+        AlertDialog(
+            onDismissRequest = { if (!carregandoAuth) dialogoRecuperacao = false },
+            title = { Text("Recuperar senha") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Digite o e-mail cadastrado no DriverPro. Enviaremos um link para redefinir sua senha.")
+                    OutlinedTextField(
+                        value = emailRecuperacao,
+                        onValueChange = { emailRecuperacao = it.trim() },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Seu e-mail") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
+                    )
+                    if (erroAcesso.isNotBlank()) Text(erroAcesso, color = Vermelho)
+                    if (carregandoAuth) CircularProgressIndicator(modifier = Modifier.size(24.dp))
                 }
             },
-            dismissButton = {
-                if (usarAcessoAntigo) {
-                    TextButton(onClick = { usarAcessoAntigo = false; senhaDigitada = ""; erroAcesso = "" }) {
-                        Text("Voltar para e-mail")
+            confirmButton = {
+                TextButton(enabled = !carregandoAuth, onClick = {
+                    if (!android.util.Patterns.EMAIL_ADDRESS.matcher(emailRecuperacao).matches()) {
+                        erroAcesso = "Digite um endereço de e-mail válido."
+                    } else {
+                        carregandoAuth = true
+                        erroAcesso = ""
+                        firebaseAuth.setLanguageCode("pt-BR")
+                        firebaseAuth.sendPasswordResetEmail(emailRecuperacao)
+                            .addOnCompleteListener { tarefa ->
+                                carregandoAuth = false
+                                erroAcesso = if (tarefa.isSuccessful) {
+                                    "Solicitação enviada. Verifique a caixa de entrada e a pasta de spam."
+                                } else {
+                                    when (tarefa.exception) {
+                                        is com.google.firebase.auth.FirebaseAuthInvalidUserException -> "Não encontramos uma conta com esse e-mail."
+                                        is com.google.firebase.auth.FirebaseAuthInvalidCredentialsException -> "O endereço de e-mail é inválido."
+                                        else -> tarefa.exception?.localizedMessage ?: "Falha ao enviar. Verifique a internet e as configurações de e-mail do Firebase."
+                                    }
+                                }
+                            }
                     }
-                }
+                }) { Text("Enviar link") }
+            },
+            dismissButton = {
+                TextButton(enabled = !carregandoAuth, onClick = { dialogoRecuperacao = false; erroAcesso = "" }) { Text("Fechar") }
             }
         )
     }
