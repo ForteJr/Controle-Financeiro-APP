@@ -753,7 +753,7 @@ fun AplicativoFinanceiro(
                                                     if (diaria != null && diaria > 0 && mensal != null && mensal > 0) {
                                                         prefs.edit().putFloat("meta", diaria).putFloat("meta_mensal", mensal).apply()
                                                         erroAcesso = ""
-                                                        Toast.makeText(contexto, "Metas salvas.", Toast.LENGTH_SHORT).show()
+                                                        android.widget.Toast.makeText(contexto, "Metas salvas.", android.widget.Toast.LENGTH_SHORT).show()
                                                     } else erroAcesso = "Informe metas válidas maiores que zero."
                                                 }, modifier = Modifier.fillMaxWidth()) { Text("Salvar metas") }
                                             }
