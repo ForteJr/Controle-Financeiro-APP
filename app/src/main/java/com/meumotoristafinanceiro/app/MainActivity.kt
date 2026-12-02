@@ -16,6 +16,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -30,6 +31,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -178,7 +180,8 @@ fun AplicativoFinanceiro(
     var autenticado by remember { mutableStateOf(firebaseAuth.currentUser != null) }
     var bloqueado by remember { mutableStateOf(false) }
     var senhaDesbloqueio by remember { mutableStateOf("") }
-    var bloqueioAutomatico by remember { mutableStateOf(prefs.getBoolean("bloqueio_automatico", true)) }
+    var bloqueioAutomatico by remember { mutableStateOf(prefs.getBoolean("bloqueio_automatico", false)) }
+    var tipoSenhaBloqueio by remember { mutableStateOf(prefs.getString("tipo_senha_bloqueio", "email") ?: "email") }
     var erroAcesso by remember { mutableStateOf("") }
     var cadastroInicial by remember { mutableStateOf(!prefs.getBoolean("acesso_configurado", false)) }
     var confirmarExclusao by remember { mutableStateOf(false) }
@@ -219,6 +222,17 @@ fun AplicativoFinanceiro(
     // NOVO CAMPO PARA OPÇÃO OUTROS
     var descricaoOutro by remember {
         mutableStateOf("")
+    }
+
+    fun validarSenhaLocal(senha: String): Boolean {
+        return try {
+            val saltString = prefs.getString("senha_local_salt", null)
+            val hashString = prefs.getString("senha_local_hash", null)
+            val salt = saltString?.let { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }
+            val esperado = hashString?.let { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }
+            val calculado = if (salt != null && senha.isNotBlank()) SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1").generateSecret(PBEKeySpec(senha.toCharArray(), salt, 120000, 256)).encoded else byteArrayOf()
+            esperado != null && MessageDigest.isEqual(esperado, calculado)
+        } catch (_: Exception) { false }
     }
 
     fun salvarDados() {
@@ -722,7 +736,7 @@ fun AplicativoFinanceiro(
                         Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        val secoes = listOf("Geral", "Metas financeiras", "Segurança e acesso", "Relatórios", "Documentos e materiais")
+                        val secoes = listOf("Geral", "Metas financeiras", "Segurança e acesso", "Relatórios", "Documentos e materiais", "Apoiar o projeto")
                         secoes.forEach { secao ->
                             Card(shape = RoundedCornerShape(16.dp)) {
                                 Column(Modifier.fillMaxWidth().padding(14.dp)) {
@@ -770,20 +784,41 @@ fun AplicativoFinanceiro(
                                                 Text("A senha local permite acessar este aparelho sem internet.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                                     Column(Modifier.weight(1f)) {
-                                                        Text("Bloqueio automático")
-                                                        Text("Bloquear ao sair ou minimizar o aplicativo", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                                                        Text("Tela de bloqueio")
+                                                        Text("Solicitar senha ao sair ou minimizar o aplicativo", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                                                     }
                                                     Switch(checked = bloqueioAutomatico, onCheckedChange = {
-                                                        bloqueioAutomatico = it
-                                                        prefs.edit().putBoolean("bloqueio_automatico", it).apply()
+                                                        if (it && tipoSenhaBloqueio == "local" && !prefs.contains("senha_local_hash")) {
+                                                            senhaLocalConfiguracao = ""; confirmarSenhaLocal = ""; dialogoSenhaLocal = true
+                                                            erroAcesso = "Cadastre uma senha local antes de ativar o bloqueio."
+                                                        } else {
+                                                            bloqueioAutomatico = it
+                                                            prefs.edit().putBoolean("bloqueio_automatico", it).apply()
+                                                        }
                                                     })
                                                 }
-                                                Button(onClick = {
-                                                    abrirConfiguracoes = false; senhaDesbloqueio = ""; bloqueado = true
-                                                }, modifier = Modifier.fillMaxWidth()) {
-                                                    Icon(Icons.Default.Lock, contentDescription = null)
-                                                    Spacer(Modifier.width(8.dp))
-                                                    Text("Bloquear aplicativo agora")
+                                                if (bloqueioAutomatico) {
+                                                    Text("Tipo de senha para desbloqueio", fontWeight = FontWeight.SemiBold)
+                                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                        FilterChip(selected = tipoSenhaBloqueio == "email", onClick = {
+                                                            tipoSenhaBloqueio = "email"; prefs.edit().putString("tipo_senha_bloqueio", "email").apply()
+                                                        }, label = { Text("E-mail") })
+                                                        FilterChip(selected = tipoSenhaBloqueio == "local", onClick = {
+                                                            if (prefs.contains("senha_local_hash")) {
+                                                                tipoSenhaBloqueio = "local"; prefs.edit().putString("tipo_senha_bloqueio", "local").apply()
+                                                            } else {
+                                                                senhaLocalConfiguracao = ""; confirmarSenhaLocal = ""; dialogoSenhaLocal = true
+                                                                erroAcesso = "Cadastre uma senha local antes de selecioná-la."
+                                                            }
+                                                        }, label = { Text("Senha local") })
+                                                    }
+                                                    Button(onClick = {
+                                                        abrirConfiguracoes = false; senhaDesbloqueio = ""; erroAcesso = ""; bloqueado = true
+                                                    }, modifier = Modifier.fillMaxWidth()) {
+                                                        Icon(Icons.Default.Lock, contentDescription = null)
+                                                        Spacer(Modifier.width(8.dp))
+                                                        Text("Bloquear aplicativo agora")
+                                                    }
                                                 }
                                                 OutlinedButton(onClick = {
                                                     firebaseAuth.signOut(); autenticado = false; bloqueado = false
@@ -801,6 +836,27 @@ fun AplicativoFinanceiro(
                                                     Text("Gerar relatório financeiro em PDF")
                                                 }
                                             }
+                                            "Apoiar o projeto" -> {
+                                                Text("O DriverPro é um projeto em evolução. Seu apoio ajuda a manter melhorias, correções e novos recursos.", color = Color.Gray)
+                                                OutlinedButton(onClick = {
+                                                    contexto.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/ForteJr/DriverPro")))
+                                                }, modifier = Modifier.fillMaxWidth()) {
+                                                    Icon(Icons.Default.Favorite, contentDescription = null)
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text("Apoiar pelo GitHub")
+                                                }
+                                                OutlinedButton(onClick = {
+                                                    val compartilhar = Intent(Intent.ACTION_SEND).apply {
+                                                        type = "text/plain"
+                                                        putExtra(Intent.EXTRA_TEXT, "Conheça o DriverPro: https://github.com/ForteJr/DriverPro")
+                                                    }
+                                                    contexto.startActivity(Intent.createChooser(compartilhar, "Compartilhar DriverPro"))
+                                                }, modifier = Modifier.fillMaxWidth()) {
+                                                    Icon(Icons.Default.Share, contentDescription = null)
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text("Divulgar o projeto")
+                                                }
+                                            }
                                             "Documentos e materiais" -> {
                                                 Text("Acesse os materiais de apoio do DriverPro.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
                                                 OutlinedButton(onClick = { materialSelecionado = "Manual do usuário" }, modifier = Modifier.fillMaxWidth()) {
@@ -812,11 +868,6 @@ fun AplicativoFinanceiro(
                                                     Icon(Icons.Default.CollectionsBookmark, contentDescription = null)
                                                     Spacer(Modifier.width(8.dp))
                                                     Text("Apresentação e catálogo")
-                                                }
-                                                Button(onClick = { criarPdf.launch("DriverPro-relatorio-financeiro-${dataAtual()}.pdf") }, modifier = Modifier.fillMaxWidth()) {
-                                                    Icon(Icons.Default.PictureAsPdf, contentDescription = null)
-                                                    Spacer(Modifier.width(8.dp))
-                                                    Text("Relatório financeiro")
                                                 }
                                             }
                                         }
@@ -921,7 +972,7 @@ fun AplicativoFinanceiro(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Icon(Icons.Default.Lock, contentDescription = null, tint = Color.White, modifier = Modifier.size(64.dp))
+                    Image(painter = painterResource(id = R.mipmap.ic_launcher), contentDescription = "Ícone do DriverPro", modifier = Modifier.size(84.dp))
                     Spacer(Modifier.height(22.dp))
                     Text("DriverPro", color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
                     Text("APLICATIVO BLOQUEADO", color = Color.White.copy(alpha = .8f), style = MaterialTheme.typography.labelLarge)
@@ -932,7 +983,7 @@ fun AplicativoFinanceiro(
                         value = senhaDesbloqueio,
                         onValueChange = { senhaDesbloqueio = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Digite sua senha") },
+                        label = { Text(if (tipoSenhaBloqueio == "local") "Digite sua senha local" else "Digite sua senha do e-mail") },
                         visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
@@ -951,22 +1002,24 @@ fun AplicativoFinanceiro(
                     Spacer(Modifier.height(18.dp))
                     Button(
                         onClick = {
-                            val email = firebaseAuth.currentUser?.email
-                            if (email.isNullOrBlank() || senhaDesbloqueio.isBlank()) {
-                                erroAcesso = "Informe a senha da sua conta para desbloquear."
+                            if (senhaDesbloqueio.isBlank()) {
+                                erroAcesso = "Digite sua senha para desbloquear."
+                            } else if (tipoSenhaBloqueio == "local") {
+                                if (validarSenhaLocal(senhaDesbloqueio)) {
+                                    bloqueado = false; senhaDesbloqueio = ""; erroAcesso = ""
+                                } else erroAcesso = "Senha local incorreta. Tente novamente."
                             } else {
-                                carregandoAuth = true
-                                firebaseAuth.signInWithEmailAndPassword(email, senhaDesbloqueio)
-                                    .addOnCompleteListener { tarefa ->
+                                val email = firebaseAuth.currentUser?.email
+                                if (email.isNullOrBlank()) erroAcesso = "Não foi possível localizar o e-mail da conta."
+                                else {
+                                    carregandoAuth = true
+                                    firebaseAuth.signInWithEmailAndPassword(email, senhaDesbloqueio).addOnCompleteListener { tarefa ->
                                         carregandoAuth = false
                                         if (tarefa.isSuccessful) {
-                                            bloqueado = false
-                                            senhaDesbloqueio = ""
-                                            erroAcesso = ""
-                                        } else {
-                                            erroAcesso = "Senha incorreta. Tente novamente."
-                                        }
+                                            bloqueado = false; senhaDesbloqueio = ""; erroAcesso = ""
+                                        } else erroAcesso = "Senha incorreta. Tente novamente."
                                     }
+                                }
                             }
                         },
                         enabled = !carregandoAuth && senhaDesbloqueio.isNotBlank(),
