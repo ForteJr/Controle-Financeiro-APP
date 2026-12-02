@@ -851,14 +851,6 @@ fun AplicativoFinanceiro(
                                                         Text("Bloquear aplicativo agora")
                                                     }
                                                 }
-                                                OutlinedButton(onClick = {
-                                                    firebaseAuth.signOut(); autenticado = false; bloqueado = false; exigirLoginAposSair = true
-                                                    emailDigitado = ""; senhaDigitada = ""; abrirConfiguracoes = false; erroAcesso = ""
-                                                }, modifier = Modifier.fillMaxWidth()) {
-                                                    Icon(Icons.Default.Logout, contentDescription = null)
-                                                    Spacer(Modifier.width(8.dp))
-                                                    Text("Sair da conta")
-                                                }
                                             }
                                             "Relatórios" -> {
                                                 Button(onClick = { criarPdf.launch("DriverPro-relatorio-${dataAtual()}.pdf") }, modifier = Modifier.fillMaxWidth()) {
@@ -1102,18 +1094,6 @@ fun AplicativoFinanceiro(
                     ) {
                         if (carregandoAuth) CircularProgressIndicator(modifier = Modifier.size(22.dp))
                         else Text("DESBLOQUEAR", fontWeight = FontWeight.Bold)
-                    }
-                    TextButton(onClick = {
-                        firebaseAuth.signOut()
-                        autenticado = false
-                        bloqueado = false
-                        exigirLoginAposSair = true
-                        senhaDesbloqueio = ""
-                        emailDigitado = ""
-                        senhaDigitada = ""
-                        erroAcesso = ""
-                    }) {
-                        Text("Sair da conta", color = Color.White)
                     }
                 }
             }
