@@ -185,6 +185,7 @@ fun AplicativoFinanceiro(
     var secaoConfiguracoes by remember { mutableStateOf("Geral") }
     var dialogoRecuperacao by remember { mutableStateOf(false) }
     var emailRecuperacao by remember { mutableStateOf("") }
+    var materialSelecionado by remember { mutableStateOf("") }
 
     val atividade = contexto as? ComponentActivity
     DisposableEffect(atividade, autenticado, bloqueioAutomatico) {
@@ -721,7 +722,7 @@ fun AplicativoFinanceiro(
                         Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        val secoes = listOf("Geral", "Metas financeiras", "Segurança e acesso", "Relatórios")
+                        val secoes = listOf("Geral", "Metas financeiras", "Segurança e acesso", "Relatórios", "Documentos e materiais")
                         secoes.forEach { secao ->
                             Card(shape = RoundedCornerShape(16.dp)) {
                                 Column(Modifier.fillMaxWidth().padding(14.dp)) {
@@ -797,7 +798,25 @@ fun AplicativoFinanceiro(
                                                 Button(onClick = { criarPdf.launch("DriverPro-relatorio-${dataAtual()}.pdf") }, modifier = Modifier.fillMaxWidth()) {
                                                     Icon(Icons.Default.PictureAsPdf, contentDescription = null)
                                                     Spacer(Modifier.width(8.dp))
-                                                    Text("Gerar relatório em PDF")
+                                                    Text("Gerar relatório financeiro em PDF")
+                                                }
+                                            }
+                                            "Documentos e materiais" -> {
+                                                Text("Acesse os materiais de apoio do DriverPro.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                                                OutlinedButton(onClick = { materialSelecionado = "Manual do usuário" }, modifier = Modifier.fillMaxWidth()) {
+                                                    Icon(Icons.Default.MenuBook, contentDescription = null)
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text("Manual do usuário")
+                                                }
+                                                OutlinedButton(onClick = { materialSelecionado = "Apresentação e catálogo" }, modifier = Modifier.fillMaxWidth()) {
+                                                    Icon(Icons.Default.CollectionsBookmark, contentDescription = null)
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text("Apresentação e catálogo")
+                                                }
+                                                Button(onClick = { criarPdf.launch("DriverPro-relatorio-financeiro-${dataAtual()}.pdf") }, modifier = Modifier.fillMaxWidth()) {
+                                                    Icon(Icons.Default.PictureAsPdf, contentDescription = null)
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text("Relatório financeiro")
                                                 }
                                             }
                                         }
@@ -813,6 +832,44 @@ fun AplicativoFinanceiro(
                 }
             }
         }
+    }
+
+    if (materialSelecionado.isNotBlank()) {
+        val manual = materialSelecionado == "Manual do usuário"
+        AlertDialog(
+            onDismissRequest = { materialSelecionado = "" },
+            title = { Text(if (manual) "DriverPro - Manual do usuário" else "DriverPro - Apresentação e catálogo") },
+            text = {
+                Column(
+                    modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (manual) {
+                        Text("PRIMEIROS PASSOS", fontWeight = FontWeight.Bold, color = Azul)
+                        Text("1. Entre com seu e-mail e senha ou use a senha local cadastrada neste aparelho.")
+                        Text("2. Na tela inicial, confira o lucro registrado, ganhos, despesas e quilometragem.")
+                        Text("3. Toque no botão + para adicionar um ganho ou uma despesa.")
+                        Text("4. Informe valor, veículo, plataforma, quilômetros e observações; depois salve.")
+                        Text("5. Em Configurações, ajuste metas, segurança, bloqueio automático e relatórios.")
+                        Text("SEGURANÇA", fontWeight = FontWeight.Bold, color = Azul)
+                        Text("Cadastre uma senha local em Configurações > Segurança e acesso. Mantenha seus dados de acesso protegidos.")
+                    } else {
+                        Text("CONTROLE FINANCEIRO PARA MOTORISTAS", fontWeight = FontWeight.Bold, color = Azul)
+                        Text("O DriverPro reúne em um só lugar os registros financeiros da atividade de motorista.")
+                        Text("RECURSOS PRINCIPAIS", fontWeight = FontWeight.Bold, color = Azul)
+                        Text("• Registro de ganhos por plataforma ou origem.")
+                        Text("• Controle de combustível, manutenção e outras despesas.")
+                        Text("• Acompanhamento de carro, moto ou bicicleta.")
+                        Text("• Registro de quilometragem e cálculo de lucro por quilômetro.")
+                        Text("• Metas diárias e mensais.")
+                        Text("• Relatório financeiro em PDF com resumo e lançamentos.")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { materialSelecionado = "" }) { Text("Fechar") }
+            }
+        )
     }
 
     if (dialogoSenhaLocal) {
