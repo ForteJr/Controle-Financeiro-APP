@@ -177,9 +177,11 @@ fun AplicativoFinanceiro(
     val firebaseAuth = remember { FirebaseAuth.getInstance() }
     var usuarioDigitado by remember { mutableStateOf("") }
     var senhaDigitada by remember { mutableStateOf("") }
-    var exigirSenhaAbertura by remember { mutableStateOf(prefs.getBoolean("exigir_senha_abertura", false)) }
+    // A abertura do DriverPro não exige senha; a proteção manual continua disponível.
+    var exigirSenhaAbertura by remember { mutableStateOf(false) }
     var tipoSenhaAbertura by remember { mutableStateOf("local") }
-    var autenticado by remember { mutableStateOf(!prefs.getBoolean("exigir_senha_abertura", false)) }
+    var autenticado by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) { prefs.edit().putBoolean("exigir_senha_abertura", false).apply() }
     var exigirLoginAposSair by remember { mutableStateOf(false) }
     var bloqueado by remember { mutableStateOf(false) }
     var senhaDesbloqueio by remember { mutableStateOf("") }
@@ -795,32 +797,6 @@ fun AplicativoFinanceiro(
                                                 }, modifier = Modifier.fillMaxWidth()) { Text("Salvar metas") }
                                             }
                                             "Segurança e acesso" -> {
-                                                Text("Senha ao abrir o aplicativo", fontWeight = FontWeight.SemiBold)
-                                                Text("Escolha como deseja proteger a abertura do aplicativo.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-                                                Text("Autenticação por senha local. Funciona sem internet.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    Column(Modifier.weight(1f)) {
-                                                        Text("Exigir senha ao abrir")
-                                                        Text(if (exigirSenhaAbertura) "Ativado: será solicitada na próxima abertura" else "Desativado: abrir diretamente", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-                                                    }
-                                                    Switch(checked = exigirSenhaAbertura, onCheckedChange = { ativar ->
-                                                        val credencialDisponivel = if (tipoSenhaAbertura == "local") prefs.contains("senha_local_hash") else firebaseAuth.currentUser?.email?.isNotBlank() == true
-                                                        if (ativar && tipoSenhaAbertura == "local" && !credencialDisponivel) {
-                                                            erroAcesso = "Cadastre uma senha local antes de ativar essa opção."
-                                                            senhaLocalConfiguracao = ""; confirmarSenhaLocal = ""; dialogoSenhaLocal = true
-                                                        } else if (ativar && tipoSenhaAbertura == "email" && !credencialDisponivel) {
-                                                            erroAcesso = "Entre ou crie uma conta com e-mail antes de ativar essa opção."
-                                                            android.widget.Toast.makeText(contexto, erroAcesso, android.widget.Toast.LENGTH_LONG).show()
-                                                        } else {
-                                                            exigirSenhaAbertura = ativar
-                                                            prefs.edit().putBoolean("exigir_senha_abertura", ativar).apply()
-                                                            if (!ativar) autenticado = true
-                                                            else { autenticado = false; usarAcessoAntigo = tipoSenhaAbertura == "local"; cadastroFirebase = false; senhaDigitada = ""; erroAcesso = "" }
-                                                            android.widget.Toast.makeText(contexto, if (ativar) "Proteção ativada para a próxima abertura." else "O aplicativo abrirá sem solicitar senha.", android.widget.Toast.LENGTH_LONG).show()
-                                                        }
-                                                    })
-                                                }
-                                                HorizontalDivider()
                                                 Text("Conta: " + (firebaseAuth.currentUser?.email ?: if (usuarioAcesso.isBlank()) "Conta local" else usuarioAcesso))
                                                 OutlinedButton(onClick = {
                                                     senhaLocalConfiguracao = ""; confirmarSenhaLocal = ""; dialogoSenhaLocal = true
