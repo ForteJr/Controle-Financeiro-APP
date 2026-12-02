@@ -178,13 +178,13 @@ fun AplicativoFinanceiro(
     var usuarioDigitado by remember { mutableStateOf("") }
     var senhaDigitada by remember { mutableStateOf("") }
     var exigirSenhaAbertura by remember { mutableStateOf(prefs.getBoolean("exigir_senha_abertura", false)) }
-    var tipoSenhaAbertura by remember { mutableStateOf(prefs.getString("tipo_senha_abertura", "email") ?: "email") }
+    var tipoSenhaAbertura by remember { mutableStateOf("local") }
     var autenticado by remember { mutableStateOf(!prefs.getBoolean("exigir_senha_abertura", false)) }
     var exigirLoginAposSair by remember { mutableStateOf(false) }
     var bloqueado by remember { mutableStateOf(false) }
     var senhaDesbloqueio by remember { mutableStateOf("") }
     var bloqueioAutomatico by remember { mutableStateOf(prefs.getBoolean("bloqueio_automatico", false)) }
-    var tipoSenhaBloqueio by remember { mutableStateOf(prefs.getString("tipo_senha_bloqueio", "email") ?: "email") }
+    var tipoSenhaBloqueio by remember { mutableStateOf("local") }
     var erroAcesso by remember { mutableStateOf("") }
     var cadastroInicial by remember { mutableStateOf(!prefs.getBoolean("acesso_configurado", false)) }
     var confirmarExclusao by remember { mutableStateOf(false) }
@@ -778,12 +778,7 @@ fun AplicativoFinanceiro(
                                             "Segurança e acesso" -> {
                                                 Text("Senha ao abrir o aplicativo", fontWeight = FontWeight.SemiBold)
                                                 Text("Escolha como deseja proteger a abertura do aplicativo.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-                                                Text("Tipo de ativação", fontWeight = FontWeight.SemiBold)
-                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    FilterChip(selected = tipoSenhaAbertura == "email", onClick = { tipoSenhaAbertura = "email"; prefs.edit().putString("tipo_senha_abertura", "email").apply() }, label = { Text("E-mail e senha") })
-                                                    FilterChip(selected = tipoSenhaAbertura == "local", onClick = { tipoSenhaAbertura = "local"; prefs.edit().putString("tipo_senha_abertura", "local").apply() }, label = { Text("Senha local") })
-                                                }
-                                                Text(if (tipoSenhaAbertura == "email") "Usa a conta cadastrada no Firebase. Será necessário informar e-mail e senha." else "Usa uma senha cadastrada somente neste aparelho e funciona sem internet.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                                                Text("Autenticação por senha local. Funciona sem internet.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                                     Column(Modifier.weight(1f)) {
                                                         Text("Exigir senha ao abrir")
@@ -832,20 +827,7 @@ fun AplicativoFinanceiro(
                                                     })
                                                 }
                                                 if (bloqueioAutomatico) {
-                                                    Text("Tipo de senha para desbloqueio", fontWeight = FontWeight.SemiBold)
-                                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                        FilterChip(selected = tipoSenhaBloqueio == "email", onClick = {
-                                                            tipoSenhaBloqueio = "email"; prefs.edit().putString("tipo_senha_bloqueio", "email").apply()
-                                                        }, label = { Text("E-mail") })
-                                                        FilterChip(selected = tipoSenhaBloqueio == "local", onClick = {
-                                                            if (prefs.contains("senha_local_hash")) {
-                                                                tipoSenhaBloqueio = "local"; prefs.edit().putString("tipo_senha_bloqueio", "local").apply()
-                                                            } else {
-                                                                senhaLocalConfiguracao = ""; confirmarSenhaLocal = ""; dialogoSenhaLocal = true
-                                                                erroAcesso = "Cadastre uma senha local antes de selecioná-la."
-                                                            }
-                                                        }, label = { Text("Senha local") })
-                                                    }
+                                                    Text("O desbloqueio utilizará sua senha local.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                                                     Button(onClick = {
                                                         abrirConfiguracoes = false; senhaDesbloqueio = ""; erroAcesso = ""; bloqueado = true
                                                     }, modifier = Modifier.fillMaxWidth()) {
